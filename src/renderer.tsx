@@ -22,7 +22,11 @@ export const renderer = jsxRenderer((_props, c) => {
         />
         <ViteClient />
         <Link href="/src/style.css" rel="stylesheet" />
-        <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+        <script
+          src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.all.min.js"
+          integrity="sha384-nLoOnA/BDh8A/jxqtckg4DumuCGOBYUnNJLZdQz/zfYNp3wcjGSoWTAzgko06G/2"
+          crossOrigin="anonymous"
+        ></script>
         <script dangerouslySetInnerHTML={{ __html: clientI18n(lang) + themeRuntimeScript }} />
       </head>
       <body>{_props.children}</body>

@@ -1003,6 +1003,206 @@ body.overlay-transparent .alert-title,
 body.overlay-transparent .leaderboard-header {
   border-bottom-color: transparent !important;
 }
+/* Music Player Overlay */
+.music-overlay {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 20px;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+.music-card {
+  background: var(--ctp-surface0);
+  border: 2px solid var(--ctp-surface1);
+  border-radius: 16px;
+  padding: 20px;
+  width: 100%;
+  max-width: 400px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+}
+.music-card.transparent-bg {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+body.overlay-transparent .music-card {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+.music-info {
+  text-align: center;
+  margin-bottom: 16px;
+}
+.music-title {
+  font-family: var(--font-head);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ctp-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.music-artist {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ctp-subtext0);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 4px;
+}
+.music-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.music-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ctp-subtext0);
+  min-width: 36px;
+}
+.music-time:last-child {
+  text-align: right;
+}
+.music-bar {
+  flex: 1;
+  height: 4px;
+  background: var(--ctp-surface1);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.music-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--ctp-accent);
+  border-radius: 2px;
+  transition: width 0.1s linear;
+}
+.music-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.music-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid var(--ctp-surface1);
+  background: var(--ctp-surface0);
+  color: var(--ctp-text);
+  font-size: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+.music-btn:hover:not(:disabled) {
+  background: var(--ctp-surface1);
+  border-color: var(--ctp-accent);
+  transform: scale(1.05);
+}
+.music-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.music-btn.play-btn {
+  width: 48px;
+  height: 48px;
+  font-size: 20px;
+  background: var(--ctp-accent);
+  border-color: var(--ctp-accent);
+  color: var(--ctp-crust);
+}
+.music-btn.play-btn:hover:not(:disabled) {
+  background: var(--ctp-accent);
+  filter: brightness(1.1);
+  transform: scale(1.05);
+}
+.music-btn.volume-btn {
+  font-size: 14px;
+}
+.volume-slider {
+  width: 80px;
+  accent-color: var(--ctp-accent);
+}
+.music-playlist {
+  border-top: 1px solid var(--ctp-surface1);
+  padding-top: 16px;
+}
+.playlist-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.playlist-title {
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ctp-text);
+}
+.playlist-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ctp-subtext0);
+  background: var(--ctp-surface1);
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+.playlist-items {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.playlist-item {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  gap: 8px;
+}
+.playlist-item:hover {
+  background: var(--ctp-surface1);
+}
+.playlist-item.playing {
+  background: var(--ctp-accent);
+  color: var(--ctp-crust);
+}
+.playlist-item.playing .playlist-item-title,
+.playlist-item.playing .playlist-item-artist {
+  color: var(--ctp-crust);
+}
+.playlist-item-title {
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ctp-text);
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.playlist-item-artist {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ctp-subtext0);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100px;
+}
+.playlist-item.playing .playlist-item-artist {
+  color: var(--ctp-crust);
+  opacity: 0.8;
+}
 
 /* language switch (fixed top-right, hidden on OBS overlays by the renderer) */
 #langSwitch {

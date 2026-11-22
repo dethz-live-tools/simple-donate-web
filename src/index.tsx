@@ -15,6 +15,7 @@ import {
   AlertControlPage,
   CountdownControlPage,
   LeaderboardControlPage,
+  MusicControlPage,
   OverlayControlPage,
   SubathonControlPage
 } from './pages/controls'
@@ -23,7 +24,7 @@ import { ConfigPage } from './pages/config'
 import { DashboardPage } from './pages/dashboard'
 import { HomePage } from './pages/home'
 import { LoginPage } from './pages/login'
-import { AlertOverlayPage, CountdownOverlayPage, LeaderboardOverlayPage, SubathonOverlayPage } from './pages/overlays'
+import { AlertOverlayPage, CountdownOverlayPage, LeaderboardOverlayPage, MusicOverlayPage, SubathonOverlayPage } from './pages/overlays'
 import { renderer } from './renderer'
 
 const app = new Hono<{ Bindings: Bindings }>()
@@ -187,6 +188,15 @@ app.get('/overlay/control/subathon', requirePermission('controls'), async (c) =>
     />
   )
 })
+app.get('/overlay/control/music', requirePermission('controls'), async (c) => {
+  return c.render(
+    <MusicControlPage
+      overlayStatus={getOverlayStatus()}
+      lang={c.get('lang') as Locale}
+    />
+  )
+})
+app.get('/control/music', requirePermission('controls'), (c) => c.redirect('/overlay/control/music'))
 app.get('/control', requirePermission('controls'), (c) => c.redirect('/overlay/control'))
 app.get('/control/alert', requirePermission('controls'), (c) => c.redirect('/overlay/control/alert'))
 app.get('/control/leaderboard', requirePermission('controls'), (c) => c.redirect('/overlay/control/leaderboard'))
@@ -256,6 +266,19 @@ app.get('/overlay/subathon', async (c) => {
       secPerThb={secPerThb}
       maxHours={maxHours}
       initialState={initialState}
+      transparent={isTransparentQuery(c)}
+    />
+  )
+})
+app.get('/overlay/music', (c) => {
+  const song = c.req.query('song') || 'https://cdn.jsdelivr.net/gh/dethz/donate-tool@main/public/rickroll.mp3'
+  const title = c.req.query('title') || 'Never Gonna Give You Up'
+  const artist = c.req.query('artist') || 'Rick Astley'
+  return c.render(
+    <MusicOverlayPage
+      defaultSong={song}
+      defaultTitle={title}
+      defaultArtist={artist}
       transparent={isTransparentQuery(c)}
     />
   )

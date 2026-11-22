@@ -82,7 +82,51 @@ let runtimeTtsConfig: TtsSettings | null = null
 let runtimeFilterConfig: FilterSettings | null = null
 const OVERLAY_TIMEOUT_MS = 15_000
 const MAX_SSE_CLIENTS = 100
-const ALLOWED_CONTROL_ACTIONS = new Set(['reload', 'clear', 'disconnect', 'tts', 'heartbeat', 'countdown', 'leaderboard', 'subathon', 'alert', 'bg', 'theme'])
+const ALLOWED_CONTROL_ACTIONS = new Set(['reload', 'clear', 'disconnect', 'tts', 'heartbeat', 'countdown', 'leaderboard', 'subathon', 'alert', 'bg', 'theme', 'music'])
+
+function sanitizeSongUrl(raw: unknown): string {
+  const s = String(raw ?? '').trim().slice(0, 512)
+  if (!s) return ''
+  if (s.startsWith('/') && !s.startsWith('//')) return s
+  try {
+    const u = new URL(s)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : ''
+  } catch {
+    return ''
+  }
+}
+
+function normalizeSongItem(raw: unknown): { src: string; title: string; artist: string } | null {
+  const obj = typeof raw === 'string' ? { src: raw } : (raw as Record<string, unknown> | null)
+  if (!obj || typeof obj !== 'object') return null
+  const src = sanitizeSongUrl(obj.src)
+  if (!src) return null
+  return {
+    src,
+    title: String(obj.title ?? 'Unknown').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 120) || 'Unknown',
+    artist: String(obj.artist ?? 'Unknown').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 120) || 'Unknown'
+  }
+}
+
+export function sanitizeMusicCommand(body: Record<string, unknown>): OverlayCommand {
+  const out: OverlayCommand = { action: 'music', timestamp: Date.now() }
+  if (typeof body.play === 'boolean' || body.play === 'toggle') out.play = body.play
+  if (typeof body.mute === 'boolean' || body.mute === 'toggle') out.mute = body.mute
+  if (typeof body.volume === 'number' && Number.isFinite(body.volume)) {
+    out.volume = Math.max(0, Math.min(1, body.volume))
+  }
+  if (typeof body.next === 'boolean') out.next = body.next
+  if (typeof body.prev === 'boolean') out.prev = body.prev
+  if (typeof body.autoPlay === 'boolean') out.autoPlay = body.autoPlay
+  if (typeof body.transparent === 'boolean') out.transparent = body.transparent
+  const song = normalizeSongItem(body.song)
+  if (song) out.song = song
+  if (Array.isArray(body.playlist)) {
+    const clean = body.playlist.slice(0, 50).map(normalizeSongItem).filter(Boolean)
+    if (clean.length > 0) out.playlist = clean
+  }
+  return out
+}
 
 export async function resolveHeaderConfig(env?: Bindings): Promise<HeaderSettings> {
   const def: HeaderSettings = runtimeHeaderConfig ?? { siteTitle: '', headerTitle: '', headerSubtitle: '' }
@@ -457,7 +501,11 @@ export const eventsRoute = new Hono<{ Bindings: Bindings }>()
         status: getOverlayStatus()
       })
     }
-
+    if (action === 'music') {
+      const payload = sanitizeMusicCommand(body)
+      broadcastControl(payload)
+      return c.json({ ok: true, command: payload, status: getOverlayStatus() })
+    }
     let subathonState: SubathonState | undefined
     if (body.cmd !== 'bg' && (action === 'subathon' || (action === 'countdown' && body.mode !== 'countdown'))) {
       subathonState = await applySubathonCommand(getDb(c.env), body)

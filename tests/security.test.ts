@@ -343,4 +343,89 @@ describe('security regression suite', () => {
     )
     expect(badSlip.status).toBe(400)
   })
+
+  test('prevents reflected/DOM XSS on /overlay/music and sanitizes music control commands', async () => {
+    const xssRes = await app.request(
+      `${ORIGIN}/overlay/music?title=${encodeURIComponent('</script><img src=x onerror=1>')}&artist=${encodeURIComponent("a'\\")}&song=${encodeURIComponent('javascript:alert(1)')}`,
+      {},
+      env as any
+    )
+    expect(xssRes.status).toBe(200)
+    const html = await xssRes.text()
+    expect(html).not.toContain('</script><img')
+    const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).filter((s) => s.trim())
+    for (const s of scripts) {
+      expect(() => new Function(s)).not.toThrow()
+    }
+
+    const ctrlRes = await app.request(
+      `${ORIGIN}/api/events/control`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerBearer}` },
+        body: JSON.stringify({
+          action: 'music',
+          volume: 5,
+          song: { src: 'javascript:alert(1)', title: 'bad' },
+          playlist: [{ src: 'https://example.com/ok.mp3', title: 'ok', artist: 'art' }, { src: 'data:text/html,hi' }]
+        })
+      },
+      env as any
+    )
+    expect(ctrlRes.status).toBe(200)
+    const ctrlBody = (await ctrlRes.json()) as any
+    expect(ctrlBody.command.volume).toBe(1)
+    expect(ctrlBody.command.song).toBeUndefined()
+    expect(ctrlBody.command.playlist).toHaveLength(1)
+    expect(ctrlBody.command.playlist[0].src).toBe('https://example.com/ok.mp3')
+
+    const manageRes = await app.request(
+      `${ORIGIN}/api/manage/overlay/control`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerBearer}` },
+        body: JSON.stringify({ action: 'music', play: true, song: { src: '/test.mp3' } })
+      },
+      env as any
+    )
+    expect(manageRes.status).toBe(200)
+    const manageBody = (await manageRes.json()) as any
+    expect(manageBody.command.song.src).toBe('/test.mp3')
+  })
+
+  test('all rendered pages emit syntactically valid inline scripts', async () => {
+    const pages = [
+      '/',
+      '/login',
+      '/overlay',
+      '/overlay/leaderboard',
+      '/overlay/countdown',
+      '/overlay/subathon',
+      '/overlay/music',
+      '/dashboard',
+      '/dashboard/config',
+      '/dashboard/access',
+      '/overlay/control',
+      '/overlay/control/alert',
+      '/overlay/control/leaderboard',
+      '/overlay/control/countdown',
+      '/overlay/control/subathon',
+      '/overlay/control/music'
+    ]
+    for (const p of pages) {
+      const res = await app.request(`${ORIGIN}${p}`, { headers: { Cookie: `dash_token=${ownerCookies.dash_token}` } }, env as any)
+      expect(res.status).toBe(200)
+      const html = await res.text()
+      const cdnScripts = [...html.matchAll(/<script\b([^>]*\bsrc=["']https:\/\/cdn\.jsdelivr\.net\/[^"']+["'][^>]*)>/gi)]
+      for (const m of cdnScripts) {
+        expect(m[1]).toContain('integrity="sha384-')
+        expect(m[1]).toMatch(/crossorigin=["']anonymous["']/i)
+        expect(m[1]).not.toMatch(/@11(["'\/])/)
+      }
+      const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).filter((s) => s.trim())
+      for (const s of scripts) {
+        expect(() => new Function(s)).not.toThrow()
+      }
+    }
+  })
 })

@@ -2,7 +2,7 @@ import type { OverlayStatus } from '../../modules/events'
 import { AdminNav } from '../LangSwitch'
 import { t, type I18nKey, type Locale } from '../../i18n'
 
-export type ControlTab = 'overview' | 'alert' | 'leaderboard' | 'countdown' | 'subathon'
+export type ControlTab = 'overview' | 'alert' | 'leaderboard' | 'countdown' | 'subathon' | 'music'
 
 export function ControlLayout({
   activeTab,
@@ -34,7 +34,8 @@ export function ControlLayout({
     { id: 'alert', label: T('ctrl_tab_alert'), href: '/overlay/control/alert' },
     { id: 'leaderboard', label: T('ctrl_tab_leaderboard'), href: '/overlay/control/leaderboard' },
     { id: 'countdown', label: T('ctrl_tab_countdown'), href: '/overlay/control/countdown' },
-    { id: 'subathon', label: T('ctrl_tab_subathon'), href: '/overlay/control/subathon' }
+    { id: 'subathon', label: T('ctrl_tab_subathon'), href: '/overlay/control/subathon' },
+    { id: 'music', label: T('ctrl_tab_music'), href: '/overlay/control/music' }
   ]
 
   return (

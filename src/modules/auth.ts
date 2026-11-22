@@ -38,6 +38,7 @@ import {
   resolveThemeConfig,
   resolveTtsConfig,
   resolveTtsEnabled,
+  sanitizeMusicCommand,
   touchOverlayHeartbeat,
   updateDonateEnabled,
   updateFilterConfig,
@@ -898,12 +899,17 @@ export const manageRoute = new Hono<{ Bindings: Bindings }>()
     const body = ((await c.req.json().catch(() => ({}))) as OverlayCommand) || {}
     const action = String(body.action || '').trim()
     if (!action) return c.json({ ok: false, error: 'ACTION_REQUIRED' }, 400)
-    const allowed = new Set(['reload', 'clear', 'disconnect', 'tts', 'heartbeat', 'countdown', 'leaderboard', 'subathon', 'alert', 'bg', 'theme'])
+    const allowed = new Set(['reload', 'clear', 'disconnect', 'tts', 'heartbeat', 'countdown', 'leaderboard', 'subathon', 'alert', 'bg', 'theme', 'music'])
     if (!allowed.has(action)) return c.json({ ok: false, error: 'INVALID_ACTION' }, 400)
     if (action === 'heartbeat') {
       touchOverlayHeartbeat()
       broadcastOverlayStatus()
       return c.json({ ok: true, status: getOverlayStatus() })
+    }
+    if (action === 'music') {
+      const payload = sanitizeMusicCommand(body)
+      broadcastControl(payload)
+      return c.json({ ok: true, command: payload, status: getOverlayStatus() })
     }
     if (action === 'tts') {
       const current = await resolveTtsConfig(c.env)

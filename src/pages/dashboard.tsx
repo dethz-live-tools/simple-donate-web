@@ -100,6 +100,27 @@ export function DashboardPage({
               {overlayStatus?.ttsVoice || 'th-TH-NiwatNeural'}
             </div>
           </div>
+          <div class="card" style="margin-bottom:0;">
+            <label>{T('dash_music_label')}</label>
+            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+              <div style="font-family:var(--font-head); font-size:24px;" id="dashMusicStatus">
+                {T('status_offline')}
+              </div>
+              <button
+                type="button"
+                id="dashMusicBtn"
+                style="padding:8px 16px; font-family:var(--font-head); font-size:13px; background:var(--ctp-peach); border-color:var(--ctp-peach); color:var(--ctp-crust);"
+              >
+                {T('dash_music_open')}
+              </button>
+            </div>
+            <div
+              id="dashMusicInfo"
+              style="font-family:var(--font-mono); font-size:12px; color:var(--ctp-subtext0); margin-top:4px; display:none;"
+            >
+              {T('dash_music_no_song')}
+            </div>
+          </div>
         </div>
 
         <div style="overflow-x:auto;">
@@ -278,8 +299,26 @@ export function DashboardPage({
                   ttsStatusEl.className = on ? 'status-online' : 'status-offline';
                 }
               }
-              if (data.ttsVoice && ttsVoiceEl) ttsVoiceEl.textContent = data.ttsVoice;
+            if (data.ttsVoice && ttsVoiceEl) ttsVoiceEl.textContent = data.ttsVoice;
+            if (data.musicStatus && data.musicStatus.status !== undefined) {
+              const musicStatusEl = document.getElementById('dashMusicStatus');
+              const musicInfoEl = document.getElementById('dashMusicInfo');
+              const isOnline = data.musicStatus.status === 'playing' || data.musicStatus.status === 'paused';
+              if (musicStatusEl) {
+                musicStatusEl.textContent = isOnline ? __t('status_online') : __t('status_offline');
+                musicStatusEl.className = isOnline ? 'status-online' : 'status-offline';
+              }
+              if (musicInfoEl) {
+                if (data.musicStatus.title) {
+                  musicInfoEl.style.display = 'block';
+                  musicInfoEl.textContent = __t('dash_music_playing', { title: data.musicStatus.title, artist: data.musicStatus.artist || '' });
+                } else {
+                  musicInfoEl.style.display = 'none';
+                  musicInfoEl.textContent = __t('dash_music_no_song');
+                }
+              }
             }
+          }
           }
 
           document.getElementById('dashToggleDonateBtn')?.addEventListener('click', async () => {
@@ -298,6 +337,9 @@ export function DashboardPage({
             } finally {
               if (btn) btn.disabled = false;
             }
+          });
+          document.getElementById('dashMusicBtn')?.addEventListener('click', () => {
+            window.open('/overlay/control/music', '_blank');
           });
 
           const es = new EventSource('/api/events?client=dashboard');
