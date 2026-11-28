@@ -324,12 +324,18 @@
   "ctrl_music_send_playlist": "Send playlist to overlay",
   "ctrl_music_clear_playlist": "Clear playlist",
   "err_music_playlist_empty": "Playlist is empty",
-  "dash_chart_title": "Daily transactions",
-  "dash_chart_subtitle": "Transaction count per day ({tz})",
+  "dash_chart_title": "Monthly income",
+  "dash_chart_subtitle": "Total donation income per month ({tz})",
   "dash_chart_empty": "No transaction data to chart yet",
   "dash_chart_tx_unit": "{count} tx",
   "dash_export_from": "From",
   "dash_export_to": "To",
   "dash_export_btn": "Export CSV",
-  "dash_export_no_data": "No transactions available to export"
+  "dash_export_no_data": "No transactions available to export",
+  "dash_tx_list_title": "Transaction list",
+  "dash_page_prev": "Prev",
+  "dash_page_next": "Next",
+  "dash_page_info": "Page {page} of {total}",
+  "dash_page_showing": "Showing {start}-{end} of {total}",
+  "dash_per_page": "Per page"
 }

@@ -131,6 +131,13 @@ app.get('/dashboard', requirePermission('dashboard'), async (c) => {
     resolveFilterConfig(c.env),
     resolveDonateEnabled(c.env)
   ])
+  const allowedPerPage = [10, 20, 50, 100]
+  const rawPerPage = Number(c.req.query('perPage'))
+  const perPage = allowedPerPage.includes(rawPerPage) ? rawPerPage : 20
+  const totalPages = Math.max(1, Math.ceil(allDonations.length / perPage))
+  const rawPage = Math.floor(Number(c.req.query('page')) || 1)
+  const page = Math.max(1, Math.min(totalPages, rawPage))
+  const startIdx = (page - 1) * perPage
   const dailyCounts = aggregateDailyDonations(allDonations, tz)
   const totalStats = {
     count: allDonations.length,
@@ -138,7 +145,10 @@ app.get('/dashboard', requirePermission('dashboard'), async (c) => {
   }
   return c.render(
     <DashboardPage
-      items={allDonations.slice(0, 100)}
+      items={allDonations.slice(startIdx, startIdx + perPage)}
+      page={page}
+      perPage={perPage}
+      totalPages={totalPages}
       dailyCounts={dailyCounts}
       totalStats={totalStats}
       timezone={tz}

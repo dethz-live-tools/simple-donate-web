@@ -1,5 +1,5 @@
 import type { DonateEvent, OverlayStatus } from '../modules/events'
-import { formatDateKey, formatTimeInTz } from '../modules/config'
+import { formatDateKey, formatDateTimeInTz } from '../modules/config'
 import type { DailyDonationSummary } from '../modules/db'
 import { t, type I18nKey, type Locale } from '../i18n'
 import { AdminNav } from './LangSwitch'
@@ -10,7 +10,10 @@ export function DashboardPage({
   lang = 'th',
   dailyCounts: dailyCountsProp,
   totalStats,
-  timezone = 'Asia/Bangkok'
+  timezone = 'Asia/Bangkok',
+  page = 1,
+  perPage = 20,
+  totalPages = 1
 }: {
   items: DonateEvent[]
   overlayStatus?: OverlayStatus
@@ -18,6 +21,9 @@ export function DashboardPage({
   dailyCounts?: DailyDonationSummary[]
   totalStats?: { count: number; totalAmount: number }
   timezone?: string
+  page?: number
+  perPage?: number
+  totalPages?: number
 }) {
   const T = (key: I18nKey, vars?: Record<string, string | number>) => t(lang, key, vars)
   const dailyCounts: DailyDonationSummary[] = dailyCountsProp ?? (() => {
@@ -148,12 +154,26 @@ export function DashboardPage({
         </div>
 
         <div class="card" style="margin-bottom: 24px;">
+          <div style="margin-bottom:16px;">
+            <div style="font-family:var(--font-head); font-size:20px;">{T('dash_chart_title')}</div>
+            <p class="subtitle" style="margin:4px 0 0;">{T('dash_chart_subtitle', { tz: timezone })}</p>
+          </div>
+          <div class="chart-wrap" style="position:relative; height:260px;">
+            <canvas id="monthlyIncomeChart" role="img" aria-label={T('dash_chart_title')}></canvas>
+          </div>
+          <div
+            id="chartReadout"
+            aria-live="polite"
+            style="font-family:var(--font-mono); font-size:12px; color:var(--ctp-subtext0); margin-top:8px;"
+          >
+            {dailyCounts.length === 0 ? T('dash_chart_empty') : ''}
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 0;">
           <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; margin-bottom:16px;">
-            <div>
-              <div style="font-family:var(--font-head); font-size:20px;">{T('dash_chart_title')}</div>
-              <p class="subtitle" style="margin:4px 0 0;">{T('dash_chart_subtitle', { tz: timezone })}</p>
-            </div>
-            <div class="export-controls" style="display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap;">
+            <div style="font-family:var(--font-head); font-size:20px;">{T('dash_tx_list_title')}</div>
+            <div class="export-controls" style="display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; margin-bottom:0;">
               <label style="margin-bottom:0; font-size:12px;">
                 <span style="display:block; margin-bottom:4px;">{T('dash_export_from')}</span>
                 <select id="exportFrom" style="width:auto; min-width:130px; margin-bottom:0;">
@@ -180,65 +200,102 @@ export function DashboardPage({
               </button>
             </div>
           </div>
-          <svg
-            id="dailyTxChart"
-            role="img"
-            aria-label={T('dash_chart_title')}
-            viewBox="0 0 720 220"
-            style="width:100%; height:auto; display:block;"
-          ></svg>
-          <div
-            id="chartReadout"
-            aria-live="polite"
-            style="font-family:var(--font-mono); font-size:12px; color:var(--ctp-subtext0); margin-top:8px;"
-          >
-            {dailyCounts.length === 0 ? T('dash_chart_empty') : ''}
-          </div>
-        </div>
 
-        <div style="overflow-x:auto;">
-          <table>
-            <thead>
-              <tr>
-                <th>{T('dash_th_time')}</th>
-                <th>{T('dash_th_donor')}</th>
-                <th>{T('dash_th_amount')}</th>
-                <th>{T('dash_th_channel')}</th>
-                <th>{T('dash_th_ref')}</th>
-                <th>{T('dash_th_message')}</th>
-              </tr>
-            </thead>
-            <tbody id="txBody">
-              {items.length === 0 ? (
-                <tr id="emptyRow">
-                  <td colSpan={6} style="text-align:center; font-family:var(--font-mono);">
-                    {T('dash_empty_tx')}
-                  </td>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>{T('dash_th_time')}</th>
+                  <th>{T('dash_th_donor')}</th>
+                  <th>{T('dash_th_amount')}</th>
+                  <th>{T('dash_th_channel')}</th>
+                  <th>{T('dash_th_ref')}</th>
+                  <th>{T('dash_th_message')}</th>
                 </tr>
-              ) : (
-                items.map((h) => (
-                  <tr data-id={h.id}>
-                    <td style="font-family:var(--font-mono); font-size:14px; white-space:nowrap;">
-                      {formatTimeInTz(h.createdAt, timezone)}
+              </thead>
+              <tbody id="txBody">
+                {items.length === 0 ? (
+                  <tr id="emptyRow">
+                    <td colSpan={6} style="text-align:center; font-family:var(--font-mono);">
+                      {T('dash_empty_tx')}
                     </td>
-                    <td style="font-weight:700;">{h.donor}</td>
-                    <td style="font-family:var(--font-mono); font-weight:700;">
-                      {h.amount.toLocaleString()} THB
-                    </td>
-                    <td>
-                      <span class="chip">{h.type === 'truemoney' ? 'TRUEMONEY' : 'BANK/PP'}</span>
-                    </td>
-                    <td style="font-family:var(--font-mono); font-size:13px;">
-                      {h.transRef || '-'}
-                    </td>
-                    <td>{h.message || '-'}</td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  items.map((h) => (
+                    <tr data-id={h.id}>
+                      <td style="font-family:var(--font-mono); font-size:13px; white-space:nowrap;">
+                        {formatDateTimeInTz(h.createdAt, timezone)}
+                      </td>
+                      <td style="font-weight:700;">{h.donor}</td>
+                      <td style="font-family:var(--font-mono); font-weight:700;">
+                        {h.amount.toLocaleString()} THB
+                      </td>
+                      <td>
+                        <span class="chip">{h.type === 'truemoney' ? 'TRUEMONEY' : 'BANK/PP'}</span>
+                      </td>
+                      <td style="font-family:var(--font-mono); font-size:13px;">
+                        {h.transRef || '-'}
+                      </td>
+                      <td>{h.message || '-'}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {(() => {
+            const totalCount = totalStats?.count ?? items.length
+            const startItem = totalCount === 0 ? 0 : (page - 1) * perPage + 1
+            const endItem = Math.min(totalCount, (page - 1) * perPage + items.length)
+            return (
+              <div id="txPagination" class="tx-pagination">
+                <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                  <span style="font-family:var(--font-mono); font-size:12px; color:var(--ctp-subtext0);">
+                    {T('dash_page_showing', { start: startItem, end: endItem, total: totalCount })}
+                  </span>
+                  <label style="display:inline-flex; align-items:center; gap:6px; margin-bottom:0; font-family:var(--font-mono); font-size:12px; color:var(--ctp-subtext0);">
+                    <span>{T('dash_per_page')}</span>
+                    <select id="txPerPage" style="width:auto; min-width:72px; margin-bottom:0; padding:4px 8px; font-size:12px; border-width:2px;">
+                      {[10, 20, 50, 100].map((n) => (
+                        <option value={String(n)} selected={perPage === n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div class="nav-group">
+                  {page > 1 ? (
+                    <a href={`/dashboard?page=${page - 1}&perPage=${perPage}`} class="nav-pill">
+                      &larr; {T('dash_page_prev')}
+                    </a>
+                  ) : (
+                    <span class="nav-pill" style="opacity:0.4; pointer-events:none;">
+                      &larr; {T('dash_page_prev')}
+                    </span>
+                  )}
+                  <span style="font-family:var(--font-mono); font-size:12px; color:var(--ctp-text); padding:0 6px;">
+                    {T('dash_page_info', { page, total: totalPages })}
+                  </span>
+                  {page < totalPages ? (
+                    <a href={`/dashboard?page=${page + 1}&perPage=${perPage}`} class="nav-pill">
+                      {T('dash_page_next')} &rarr;
+                    </a>
+                  ) : (
+                    <span class="nav-pill" style="opacity:0.4; pointer-events:none;">
+                      {T('dash_page_next')} &rarr;
+                    </span>
+                  )}
+                </div>
+              </div>
+            )
+          })()}
         </div>
 
+      <script
+        src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+        integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC"
+        crossOrigin="anonymous"
+      ></script>
       <script
         dangerouslySetInnerHTML={{
           __html: `
@@ -247,132 +304,126 @@ export function DashboardPage({
           let lastSeen = ${Number(items[0]?.createdAt) || 'Date.now()'};
           const seenIds = new Set(${JSON.stringify(items.map((i) => i.id)).replace(/</g, '\\u003c')});
           const dailyCounts = ${JSON.stringify(dailyCounts).replace(/</g, '\\u003c')};
+          const currentPage = ${Number(page) || 1};
+          const pageSize = ${Number(perPage) || 20};
           const tbody = document.getElementById('txBody');
           const amtEl = document.getElementById('totalAmount');
           const cntEl = document.getElementById('totalCount');
           const testBtn = document.getElementById('testDonateBtn');
           const testStatus = document.getElementById('testStatus');
-          const chartSvg = document.getElementById('dailyTxChart');
+          const chartCanvas = document.getElementById('monthlyIncomeChart');
           const chartReadout = document.getElementById('chartReadout');
           const exportFromEl = document.getElementById('exportFrom');
           const exportToEl = document.getElementById('exportTo');
           const exportCsvBtn = document.getElementById('exportCsvBtn');
+          let incomeChart = null;
 
-          function defaultChartReadout() {
-            if (!dailyCounts.length) return __t('dash_chart_empty');
-            const latest = dailyCounts[dailyCounts.length - 1];
-            return latest.date + ' — ' + __t('dash_chart_tx_unit', { count: latest.count }) + ' (' + Number(latest.totalAmount || 0).toLocaleString() + ' THB)';
+          function buildMonthlyIncome() {
+            const map = new Map();
+            for (const d of dailyCounts) {
+              const month = String(d.date || '').slice(0, 7);
+              if (!month) continue;
+              const cur = map.get(month);
+              const amt = Number(d.totalAmount || 0);
+              const cnt = Number(d.count || 0);
+              if (cur) {
+                cur.totalAmount += amt;
+                cur.count += cnt;
+              } else {
+                map.set(month, { month, totalAmount: amt, count: cnt });
+              }
+            }
+            return Array.from(map.values()).sort((a, b) => a.month.localeCompare(b.month));
           }
 
-          function renderDailyChart() {
-            if (!chartSvg) return;
-            while (chartSvg.firstChild) chartSvg.removeChild(chartSvg.firstChild);
-            if (!dailyCounts.length) {
+          function renderMonthlyChart() {
+            const monthly = buildMonthlyIncome();
+            if (!monthly.length) {
+              if (incomeChart) {
+                incomeChart.destroy();
+                incomeChart = null;
+              }
               if (chartReadout) chartReadout.textContent = __t('dash_chart_empty');
               return;
             }
-            const ns = 'http://www.w3.org/2000/svg';
-            const W = 720;
-            const H = 220;
-            const pad = { top: 24, right: 16, bottom: 32, left: 42 };
-            const plotW = W - pad.left - pad.right;
-            const plotH = H - pad.top - pad.bottom;
-            const maxRaw = Math.max(1, ...dailyCounts.map((d) => Number(d.count || 0)));
-            const tickCount = Math.min(4, maxRaw);
-            const step = Math.max(1, Math.ceil(maxRaw / tickCount));
-            const yMax = step * tickCount;
+            const latest = monthly[monthly.length - 1];
+            if (chartReadout) {
+              chartReadout.textContent = latest.month + ' — ' + Number(latest.totalAmount || 0).toLocaleString() + ' THB (' + __t('dash_chart_tx_unit', { count: latest.count }) + ')';
+            }
+            if (!chartCanvas || typeof Chart === 'undefined') return;
 
-            for (let v = 0; v <= yMax; v += step) {
-              const y = pad.top + plotH - (v / yMax) * plotH;
-              const line = document.createElementNS(ns, 'line');
-              line.setAttribute('x1', String(pad.left));
-              line.setAttribute('x2', String(W - pad.right));
-              line.setAttribute('y1', String(y));
-              line.setAttribute('y2', String(y));
-              line.setAttribute('stroke', v === 0 ? 'var(--ctp-overlay0)' : 'var(--ctp-surface1)');
-              if (v > 0) line.setAttribute('stroke-dasharray', '3 3');
-              chartSvg.appendChild(line);
+            const cs = getComputedStyle(document.documentElement);
+            const ctpAccent = cs.getPropertyValue('--ctp-accent').trim() || '#7dc4e4';
+            const ctpCrust = cs.getPropertyValue('--ctp-crust').trim() || '#181926';
+            const ctpMantle = cs.getPropertyValue('--ctp-mantle').trim() || '#1e2030';
+            const ctpText = cs.getPropertyValue('--ctp-text').trim() || '#cad3f5';
+            const ctpSubtext = cs.getPropertyValue('--ctp-subtext0').trim() || '#a5adcb';
+            const ctpSurface1 = cs.getPropertyValue('--ctp-surface1').trim() || '#494d64';
+            const fontMono = cs.getPropertyValue('--font-mono').trim() || 'sans-serif';
+            const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-              const label = document.createElementNS(ns, 'text');
-              label.setAttribute('x', String(pad.left - 8));
-              label.setAttribute('y', String(y + 4));
-              label.setAttribute('text-anchor', 'end');
-              label.setAttribute('fill', 'var(--ctp-subtext0)');
-              label.setAttribute('font-size', '11');
-              label.setAttribute('font-family', 'var(--font-mono)');
-              label.textContent = String(v);
-              chartSvg.appendChild(label);
+            if (incomeChart) {
+              incomeChart.destroy();
+              incomeChart = null;
             }
 
-            const n = dailyCounts.length;
-            const slotW = plotW / n;
-            const barW = Math.max(8, Math.min(44, slotW * 0.62));
-            const labelStep = Math.max(1, Math.ceil(n / 12));
-
-            dailyCounts.forEach((d, i) => {
-              const count = Number(d.count || 0);
-              const barH = Math.max(2, (count / yMax) * plotH);
-              const x = pad.left + i * slotW + (slotW - barW) / 2;
-              const y = pad.top + plotH - barH;
-              const summary = d.date + ' — ' + __t('dash_chart_tx_unit', { count }) + ' (' + Number(d.totalAmount || 0).toLocaleString() + ' THB)';
-
-              const g = document.createElementNS(ns, 'g');
-              g.setAttribute('class', 'chart-bar');
-              g.setAttribute('tabindex', '0');
-
-              const title = document.createElementNS(ns, 'title');
-              title.textContent = summary;
-              g.appendChild(title);
-
-              const rect = document.createElementNS(ns, 'rect');
-              rect.setAttribute('x', String(x));
-              rect.setAttribute('y', String(y));
-              rect.setAttribute('width', String(barW));
-              rect.setAttribute('height', String(barH));
-              rect.setAttribute('rx', '0');
-              rect.setAttribute('fill', 'var(--ctp-accent)');
-              rect.setAttribute('stroke', 'var(--ctp-crust)');
-              rect.setAttribute('stroke-width', '2');
-              g.appendChild(rect);
-
-              const valText = document.createElementNS(ns, 'text');
-              valText.setAttribute('x', String(x + barW / 2));
-              valText.setAttribute('y', String(y - 6));
-              valText.setAttribute('text-anchor', 'middle');
-              valText.setAttribute('fill', 'var(--ctp-text)');
-              valText.setAttribute('font-size', '11');
-              valText.setAttribute('font-weight', '700');
-              valText.setAttribute('font-family', 'var(--font-mono)');
-              valText.textContent = String(count);
-              g.appendChild(valText);
-
-              if (i % labelStep === 0 || i === n - 1) {
-                const xText = document.createElementNS(ns, 'text');
-                xText.setAttribute('x', String(x + barW / 2));
-                xText.setAttribute('y', String(pad.top + plotH + 18));
-                xText.setAttribute('text-anchor', 'middle');
-                xText.setAttribute('fill', 'var(--ctp-subtext0)');
-                xText.setAttribute('font-size', '11');
-                xText.setAttribute('font-family', 'var(--font-mono)');
-                xText.textContent = String(d.date || '').slice(5);
-                g.appendChild(xText);
+            incomeChart = new Chart(chartCanvas, {
+              type: 'bar',
+              data: {
+                labels: monthly.map((m) => m.month),
+                datasets: [{
+                  label: __t('dash_chart_title'),
+                  data: monthly.map((m) => m.totalAmount),
+                  backgroundColor: ctpAccent,
+                  borderColor: ctpCrust,
+                  borderWidth: 2,
+                  borderRadius: 0,
+                  maxBarThickness: 56
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: reducedMotion ? false : { duration: 250 },
+                plugins: {
+                  legend: { display: false },
+                  tooltip: {
+                    backgroundColor: ctpMantle,
+                    titleColor: ctpText,
+                    bodyColor: ctpText,
+                    borderColor: ctpAccent,
+                    borderWidth: 2,
+                    cornerRadius: 0,
+                    titleFont: { family: fontMono, weight: 'bold' },
+                    bodyFont: { family: fontMono },
+                    callbacks: {
+                      label: (ctx) => {
+                        const item = monthly[ctx.dataIndex];
+                        const amt = Number(ctx.parsed.y || 0).toLocaleString() + ' THB';
+                        return item ? amt + ' (' + __t('dash_chart_tx_unit', { count: item.count }) + ')' : amt;
+                      }
+                    }
+                  }
+                },
+                scales: {
+                  x: {
+                    grid: { display: false },
+                    border: { color: ctpSurface1, width: 2 },
+                    ticks: { color: ctpSubtext, font: { family: fontMono, size: 11 } }
+                  },
+                  y: {
+                    beginAtZero: true,
+                    border: { color: ctpSurface1, width: 2 },
+                    grid: { color: ctpSurface1 },
+                    ticks: {
+                      color: ctpSubtext,
+                      font: { family: fontMono, size: 11 },
+                      callback: (val) => Number(val).toLocaleString() + ' THB'
+                    }
+                  }
+                }
               }
-
-              const showReadout = () => {
-                if (chartReadout) chartReadout.textContent = summary;
-              };
-              const resetReadout = () => {
-                if (chartReadout) chartReadout.textContent = defaultChartReadout();
-              };
-              g.addEventListener('mouseenter', showReadout);
-              g.addEventListener('focus', showReadout);
-              g.addEventListener('mouseleave', resetReadout);
-              g.addEventListener('blur', resetReadout);
-
-              chartSvg.appendChild(g);
             });
-
-            if (chartReadout) chartReadout.textContent = defaultChartReadout();
           }
 
           function syncExportSelects() {
@@ -398,8 +449,14 @@ export function DashboardPage({
             if (exportCsvBtn) exportCsvBtn.disabled = dates.length === 0;
           }
 
-          renderDailyChart();
+          renderMonthlyChart();
           syncExportSelects();
+
+          document.getElementById('txPerPage')?.addEventListener('change', (e) => {
+            const nextPerPage = e.target?.value || '20';
+            try { if (window.__es) window.__es.close(); } catch {}
+            location.href = '/dashboard?page=1&perPage=' + encodeURIComponent(nextPerPage);
+          });
 
           exportCsvBtn?.addEventListener('click', async () => {
             if (!dailyCounts.length) {
@@ -472,13 +529,15 @@ export function DashboardPage({
               dailyCounts.push({ date: dateKey, count: 1, totalAmount: Number(h.amount || 0) });
               dailyCounts.sort((a, b) => a.date.localeCompare(b.date));
             }
-            renderDailyChart();
+            renderMonthlyChart();
             syncExportSelects();
+
+            if (currentPage !== 1) return;
 
             const tr = document.createElement('tr');
             const label = h.type === 'truemoney' ? 'TRUEMONEY' : 'BANK/PP';
             const cells = [
-              [new Date(h.createdAt).toLocaleTimeString('th-TH', { timeZone: window.__TZ || 'Asia/Bangkok' }), 'font-family:var(--font-mono);font-size:14px;white-space:nowrap;', false],
+              [new Date(h.createdAt).toLocaleString('th-TH', { timeZone: window.__TZ || 'Asia/Bangkok' }), 'font-family:var(--font-mono);font-size:13px;white-space:nowrap;', false],
               [h.donor, 'font-weight:700;', false],
               [Number(h.amount).toLocaleString() + ' THB', 'font-family:var(--font-mono);font-weight:700;', false],
               [label, '', true],
@@ -499,6 +558,9 @@ export function DashboardPage({
               tr.appendChild(td);
             }
             tbody.prepend(tr);
+            while (tbody.children.length > pageSize) {
+              tbody.lastElementChild?.remove();
+            }
           }
 
           testBtn.addEventListener('click', async () => {
@@ -562,6 +624,7 @@ export function DashboardPage({
             if (typeof data === 'object') {
               if (window.__applyTheme && (data.themeFlavor || data.themeAccent)) {
                 window.__applyTheme(data.themeFlavor, data.themeAccent);
+                renderMonthlyChart();
               }
               if (typeof data.donateEnabled === 'boolean') {
                 const dOn = data.donateEnabled;

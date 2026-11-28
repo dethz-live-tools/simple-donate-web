@@ -324,12 +324,18 @@
   "ctrl_music_send_playlist": "ส่งเพลย์ลิสต์ไปโอเวอร์เลย์",
   "ctrl_music_clear_playlist": "ล้างเพลย์ลิสต์",
   "err_music_playlist_empty": "เพลย์ลิสต์ว่างเปล่า",
-  "dash_chart_title": "จำนวนรายการโดเนทรายวัน",
-  "dash_chart_subtitle": "จำนวนรายการโดเนทต่อวัน ({tz})",
+  "dash_chart_title": "รายได้รายเดือน",
+  "dash_chart_subtitle": "ยอดรายได้โดเนทรวมต่อเดือน ({tz})",
   "dash_chart_empty": "ยังไม่มีข้อมูลรายการสำหรับแสดงกราฟ",
   "dash_chart_tx_unit": "{count} รายการ",
   "dash_export_from": "ตั้งแต่",
   "dash_export_to": "ถึง",
   "dash_export_btn": "ส่งออก CSV",
-  "dash_export_no_data": "ยังไม่มีข้อมูลสำหรับส่งออก"
+  "dash_export_no_data": "ยังไม่มีข้อมูลสำหรับส่งออก",
+  "dash_tx_list_title": "รายการธุรกรรม",
+  "dash_page_prev": "ก่อนหน้า",
+  "dash_page_next": "ถัดไป",
+  "dash_page_info": "หน้า {page} / {total}",
+  "dash_page_showing": "แสดง {start}-{end} จาก {total} รายการ",
+  "dash_per_page": "ต่อหน้า"
 }

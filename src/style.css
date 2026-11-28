@@ -1334,6 +1334,17 @@ body.overlay-transparent .music-card {
   }
 }
 
+.tx-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 2px solid var(--ctp-surface1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
