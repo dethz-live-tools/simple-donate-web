@@ -21,7 +21,8 @@ Process a donation by verifying Cloudflare Turnstile (if configured), validating
 | `type` | `string` | No | `bank-image` (default) or `truemoney`. |
 | `donor` | `string` | No | Donor display name (max 50 chars). Defaults to sender name extracted from slip. |
 | `message` | `string` | No | Donation message read aloud by TTS (max 200 chars). |
-| `image` | `File` | Yes | Slip image (`image/png`, `image/jpeg`, or `image/webp`, max 5 MB). |
+| `image` | `File` | Conditional | Slip image (`image/png`, `image/jpeg`, or `image/webp`, max 5 MB). Required unless `sid` references an active mobile upload session with a stored slip. |
+| `sid` | `string` | No | Mobile upload session ID (16–64 chars). When provided without `image`, uses the slip stored in `donate_sessions`. |
 | `cf-turnstile-response` | `string` | Conditional | Cloudflare Turnstile token (required when `TURNSTILE_SECRET_KEY` is configured). |
 
 #### Success Response (`200 OK`)
@@ -66,11 +67,64 @@ Process a donation by verifying Cloudflare Turnstile (if configured), validating
 
 ---
 
+### `GET /api/donate/session`
+Poll a mobile-to-desktop slip upload session by `sid`.
+
+- **Query Parameters**:
+  - `sid` (`string`, required): Session ID (`16`–`64` alphanumeric/`_`/`-` chars).
+- **Authentication**: Public
+- **Success Response (`200 OK`)**:
+```json
+{
+  "ok": true,
+  "exists": true,
+  "sid": "mobile_session_id_1234",
+  "donor": "SOMCHAI",
+  "type": "bank-image",
+  "message": "Keep going!",
+  "hasSlip": true,
+  "slipName": "slip.jpg",
+  "slipMime": "image/jpeg",
+  "slipUpdatedAt": 1793335000000,
+  "completedEvent": null,
+  "updatedAt": 1793335000000
+}
+```
+- **Error Response (`400 Bad Request`)**: `{"ok": false, "error": "INVALID_SID"}`
+
+---
+
+### `GET /api/donate/session/slip`
+Stream the slip image binary stored for an active mobile upload session.
+
+- **Query Parameters**:
+  - `sid` (`string`, required): Session ID (`16`–`64` chars).
+- **Authentication**: Public
+- **Success Response (`200 OK`)**: Raw image bytes with detected `Content-Type` (`image/png`, `image/jpeg`, or `image/webp`) and `Cache-Control: no-store`.
+- **Error Response (`404 Not Found`)**: Plain text `Not found` when `sid` is invalid or has no slip.
+
+---
+
+### `POST /api/donate/session`
+Create or update a mobile slip upload session (metadata sync or slip image upload). Backed by `donate_sessions` and `donate_session_chunks` (500 KB chunks, 15-minute TTL) so sessions work across stateless Worker isolates. Exempt from browser `Origin` CSRF checks.
+
+- **Content-Type**: `application/json` (metadata / `clearSlip: true`) or `multipart/form-data` (slip upload)
+- **Authentication**: Public
+- **Request Fields**:
+  - `sid` (`string`, required): Session ID (`16`–`64` chars).
+  - `donor` (`string`, optional): Donor display name (max 50 chars).
+  - `type` (`string`, optional): `bank-image` or `truemoney`.
+  - `message` (`string`, optional): Donation message (max 200 chars).
+  - `clearSlip` (`boolean`, optional, JSON only): Clears the stored slip image when `true`.
+  - `image` (`File`, optional, `multipart/form-data` only): Slip image (PNG/JPEG/WebP, max 5 MB, validated by magic bytes). Returns `403 DONATE_CLOSED` if donations are disabled.
+
+---
+
 ### `POST /api/donate/test`
 Trigger a simulated donation alert with Edge Neural TTS audio synthesis, store it in D1 (`type: "test"`), and broadcast it to all connected overlays and dashboards.
 
 - **Content-Type**: `application/json`
-- **Authentication**: Admin session cookie (`dash_token`) or `Authorization: Bearer <token>` required
+- **Authentication**: `dashboard` or `controls` permission (`dash_token` cookie or `Authorization: Bearer <token>`)
 
 #### Request Body
 | Field | Type | Required | Default | Description |
@@ -294,6 +348,7 @@ Dispatch a remote command to all connected OBS overlay clients over the SSE `con
 | `alert` | Controls alert overlay state (`transparent`). |
 | `bg` | Updates overlay transparent background state. |
 | `theme` | Broadcasts theme flavor/accent update (`flavor`, `accent`). |
+| `music` | Controls `/overlay/music` player (`play`: boolean or `"toggle"`, `mute`: boolean or `"toggle"`, `volume`: `0`–`1`, `next`, `prev`, `autoPlay`, `transparent`, `song`: `{src, title, artist}`, `playlist`: array up to 50 items). |
 
 #### Success Response (`200 OK`)
 ```json
@@ -539,7 +594,7 @@ Return current admin username, caller `permissions`, TTS setting, donation total
 Update admin `username` and/or `password`. Because tokens are HMAC-signed with the admin's password hash, changing the password or username immediately invalidates all previously issued tokens and returns a fresh token.
 
 - **Content-Type**: `application/json`
-- **Authentication**: `Authorization: Bearer <token>` or `dash_token` cookie
+- **Authentication**: Primary owner (`ownerAuth`: `Authorization: Bearer <token>` or `dash_token` cookie)
 - **Request Body**:
   | Field | Type | Required | Description |
   | :--- | :--- | :---: | :--- |
@@ -559,7 +614,11 @@ Update admin `username` and/or `password`. Because tokens are HMAC-signed with t
     "ok": true,
     "username": "newadmin",
     "token": "1793940000000.<hmac_sha256_hex>",
-    "expiresAt": 1793940000000
+    "refreshToken": "1794541200000.<hmac_sha256_hex>",
+    "tokenVersion": 1,
+    "sessionTimeoutMs": 3600000,
+    "expiresAt": 1793940000000,
+    "refreshExpiresAt": 1794541200000
   }
   ```
 - **Error Responses**:
@@ -598,6 +657,24 @@ List recorded donations and aggregate revenue stats.
     ]
   }
   ```
+
+---
+
+### `GET /api/manage/donations/export`
+Export non-test donations within a date range (evaluated in the configured `TIMEZONE`) as a UTF-8 BOM CSV download with spreadsheet formula-injection escaping.
+
+- **Authentication**: `dashboard` permission (`Authorization: Bearer <token>` or `dash_token` cookie)
+- **Query Parameters**:
+  - `from` (`string`, optional): Start date (`YYYY-MM-DD`).
+  - `to` (`string`, optional): End date (`YYYY-MM-DD`).
+- **Success Response (`200 OK`)**:
+  - `Content-Type: text/csv; charset=utf-8`
+  - `Content-Disposition: attachment; filename="donations_<from>_to_<to>.csv"`
+  - `Cache-Control: no-store`
+  - Columns: `date,time,donor,amount_thb,channel,trans_ref,message`
+- **Error Responses**:
+  - `400 Bad Request`: `{"ok": false, "error": "INVALID_DATE_RANGE"}`
+  - `404 Not Found`: `{"ok": false, "error": "NO_DATA_IN_RANGE"}`
 
 ---
 
@@ -709,7 +786,7 @@ Query or update the donation profanity and word filtering configuration. Persist
 ---
 
 ### `POST /api/manage/overlay/control`
-Broadcast a control command (`reload`, `clear`, `disconnect`, `tts`, `heartbeat`, `countdown`, `leaderboard`, `subathon`, `alert`, `bg`, `theme`) to connected OBS overlays.
+Broadcast a control command (`reload`, `clear`, `disconnect`, `tts`, `heartbeat`, `countdown`, `leaderboard`, `subathon`, `alert`, `bg`, `theme`, `music`) to connected OBS overlays.
 
 - **Content-Type**: `application/json`
 - **Authentication**: `controls` or `config` permission (`Authorization: Bearer <token>` or `dash_token` cookie)
@@ -763,3 +840,40 @@ Manage Discord whitelist operators and per-section permissions (`dashboard`, `co
 - `POST /api/manage/access`: Add or upsert a Discord ID (`discordId`, optional `username`, `note`, `permissions`; rejects `DISCORD_ALLOWED_USER_IDS` with `400 CANNOT_MODIFY_OWNER`).
 - `PATCH /api/manage/access/:id`: Update `username`, `note`, or `permissions` for a non-owner DB entry (`400 CANNOT_MODIFY_OWNER` if ID is in `DISCORD_ALLOWED_USER_IDS`).
 - `DELETE /api/manage/access/:id`: Remove a DB whitelist entry (`400 CANNOT_MODIFY_OWNER` / `CANNOT_REMOVE_SELF`).
+
+---
+
+## 5. TTS & TikTok Webhook Endpoints
+
+### `GET /api/tts`
+Synthesize Microsoft Edge Neural TTS MP3 audio for previewing voices or messages.
+
+- **Authentication**: `config` or `controls` permission (`Authorization: Bearer <token>` or `dash_token` cookie)
+- **Query Parameters**:
+  - `text` (`string`, required): Text to synthesize (max 500 chars).
+  - `voice` (`string`, optional): Edge TTS voice ID (validated against `EDGE_TTS_VOICES`; defaults to current saved voice).
+  - `rate` (`string`, optional): Speech rate (e.g., `+0%`, `+20%`).
+  - `pitch` (`string`, optional): Speech pitch (e.g., `+0Hz`, `-5Hz`).
+- **Success Response (`200 OK`)**: `audio/mpeg` binary stream (`Cache-Control: private, max-age=3600`).
+
+---
+
+### `GET /api/tiktok/config`
+Retrieve the HMAC-derived TikTok webhook key for configuring external gift/live integrations.
+
+- **Authentication**: `controls` permission (`Authorization: Bearer <token>` or `dash_token` cookie)
+- **Success Response (`200 OK`)**: `{"ok": true, "key": "<hmac_key>"}`
+
+---
+
+### `GET /api/tiktok/webhook` & `POST /api/tiktok/webhook` (aliases: `/api/tiktok/gift`)
+Receive TikTok gift events (e.g., from TikFinity) to extend the subathon timer and broadcast a `subathon` gift event.
+
+- **Authentication**: Webhook key (`key` or `token` query param, `x-webhook-key` or `x-tiktok-key` header, `key` or `secret` JSON body field, or `Authorization: Bearer <key>`), or valid Bearer / same-origin POST admin session.
+
+---
+
+### `GET /api/tiktok/live` & `POST /api/tiktok/live`
+Receive TikTok live status updates to auto-start or pause the subathon timer (applies a 2-minute webhook override TTL over scraper checks).
+
+- **Authentication**: Same webhook key or Bearer / same-origin POST admin session as `/api/tiktok/webhook`.

@@ -8,9 +8,10 @@ changes.
 
 | Path | Purpose |
 | :--- | :--- |
-| `src/db/schema.ts` | Drizzle table definitions: `donations`, `admins`, `subathon_state`, `discord_whitelist` (pg-core dialect) |
+| `src/db/schema.ts` | Drizzle table definitions: `donations`, `admins`, `subathon_state`, `discord_whitelist`, `donate_sessions`, `donate_session_chunks` (pg-core dialect) |
 | `src/db/client.ts` | `AppDatabase` controller contract + `getDb(env)` factory (D1 or Postgres) |
-| `src/modules/db.ts` | All data-access functions (`getAdmin`, `listDonations`, `saveSubathonState`, …); callers never touch Drizzle directly |
+| `src/modules/db.ts` | All data-access functions (`getAdmin`, `listDonations`, `saveSubathonState`, `upsertDonateSession`, …); callers never touch Drizzle directly |
+| `schema.sql` | Standalone SQL schema mirroring `src/db/schema.ts` for manual `wrangler d1 execute` initialization |
 
 `db.ts` functions take an `AppDatabase` and are backend-agnostic: every query is
 written once in Drizzle's query builder and compiles to the right dialect
@@ -45,9 +46,13 @@ releases (`donate_enabled`, `theme_flavor`, `theme_accent`, `site_title`,
 `header_title`, `header_subtitle` on `admins`; `username`, `permissions` on
 `discord_whitelist`). No migration runner is required at runtime.
 
+Mobile-to-desktop slip uploads use `donate_sessions` and `donate_session_chunks`
+(splitting base64 image payloads into 500 KB chunks with a 15-minute TTL) so
+upload sessions work reliably across stateless Cloudflare Worker isolates.
+
 ## Column types (why some differ from the obvious)
 
-- **Epoch milliseconds** (`created_at`, `updated_at`, `target_epoch`): declared
+- **Epoch milliseconds** (`created_at`, `updated_at`, `target_epoch`, `slip_updated_at`): declared
   `bigint`. SQLite INTEGER is 64-bit, but Postgres `integer` is int4 —
   `Date.now()` overflows int4. The schema uses a `customType` `int64` so the same
   file works for both dialects (sqlite-core has no `bigint()`).
@@ -58,7 +63,7 @@ releases (`donate_enabled`, `theme_flavor`, `theme_accent`, `site_title`,
 ## Upgrading the schema
 
 For fresh installs, edit the DDL block in `ensureSchema()` in `db.ts` (it is
-idempotent). For migrating existing data, `drizzle-kit` is a devDependency —
+idempotent) and keep `schema.sql` in sync. For migrating existing data, `drizzle-kit` is a devDependency —
 add a `drizzle.config.ts` pointing at `src/db/schema.ts`, then run
 `bunx drizzle-kit generate` and apply the generated SQL via
 `wrangler d1 execute` (D1) or `psql` (Postgres).

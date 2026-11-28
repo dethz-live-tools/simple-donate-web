@@ -20,6 +20,7 @@ Copy `.env.example` to `.env` for local development:
 | `DISCORD_REDIRECT_URI` | Optional | Custom OAuth2 callback URL (defaults to `https://<host>/auth/discord/callback`). |
 | `SESSION_TIMEOUT` | Optional | Access token & idle timeout (e.g., `3600`, `30m`, `1h`; default `3600s`). |
 | `REFRESH_TOKEN_TIMEOUT` | Optional | Refresh token TTL (`dash_refresh`, e.g., `604800`, `7d`; default `604800s`). |
+| `TIMEZONE` / `TZ` | Optional | IANA timezone for dashboard timestamps, monthly income chart, and CSV export (default `Asia/Bangkok`). |
 | `POSTGRES_URL` | Optional | PostgreSQL connection string (`postgresql://...`). If unset, Cloudflare D1 binding (`DB`) is used. |
 | `DONATE_ENABLED` | Optional | Default donation reception state (`true` or `false`). Can be toggled live on `/dashboard` or `PUT /api/manage/donate`. |
 | `DEFAULT_LANG` | Optional | Default UI locale (`th` or `en`, defaults to `th`). |
@@ -43,7 +44,7 @@ bunx wrangler secret put TURNSTILE_SECRET_KEY
 bunx wrangler secret put DISCORD_CLIENT_SECRET
 ```
 
-The application automatically initializes the `donations`, `admins`, `subathon_state`, and `discord_whitelist` tables and missing columns on first query (`src/modules/db.ts`), or you can apply `schema.sql` manually:
+The application automatically initializes the `donations`, `admins`, `subathon_state`, `discord_whitelist`, `donate_sessions`, and `donate_session_chunks` tables and missing columns on first query (`src/modules/db.ts`), or you can apply `schema.sql` manually:
 
 ```sh
 bunx wrangler d1 execute donate-tools-db --file=./schema.sql
@@ -58,14 +59,17 @@ See full request/response schemas and SSE event payloads in [API.md](./API.md).
 ### Web Pages
 - `GET /`: Public donation form with custom site/header title, PromptPay QR, bank/TrueMoney slip upload, Turnstile widget, closed-gate state when `donateEnabled` is false, and live overlay status indicator.
 - `GET /login`: Discord OAuth2 sign-in page (`GET /auth/discord` -> `/auth/discord/callback`; `GET /setup` redirects to `/login`).
-- `GET /dashboard`: Streamer dashboard with total revenue, donation count, donation gate toggle (open/close), test alert sender, and transaction log (requires `dashboard` permission).
+- `GET /dashboard`: Streamer dashboard with total revenue, donation count, Monthly Income Chart.js line graph, donation gate toggle (open/close), test alert sender, date-range CSV export inside the Transaction List card, `TIMEZONE`-aware timestamps, and server-side pagination (`?page=<n>&perPage=10|20|50|100`; requires `dashboard` permission).
 - `GET /dashboard/config` (alias `GET /config`): Configuration page for custom site title & header title/subtitle, Catppuccin flavor/accent theme, TTS settings, profanity filter config, and donation gate (requires `config` permission).
 - `GET /dashboard/access` (alias `GET /access`): Discord access whitelist manager showing environment owner IDs and DB-managed operator IDs with usernames and per-section permission scopes (requires `access` permission).
-- `GET /overlay/control` (alias `GET /control`): Live overlay controller with dedicated sub-pages (`/alert`, `/leaderboard`, `/countdown`, `/subathon`), connection counter, remote command bus, heartbeat ping, and real-time event terminal (requires `controls` permission).
+- `GET /overlay/control` (alias `GET /control`): Live overlay controller with dedicated sub-pages (`/alert`, `/leaderboard`, `/countdown`, `/subathon`, `/music`), connection counter, remote command bus, heartbeat ping, and real-time event terminal (requires `controls` permission).
 - `GET /overlay` (alias `GET /overlay/alert`): Transparent OBS Browser Source alert overlay (Width: 800, Height: 400).
 - `GET /overlay/leaderboard`: Transparent OBS Browser Source top donors leaderboard overlay (Width: 450, Height: 500, `?limit=5&title=TOP+DONORS`).
 - `GET /overlay/countdown`: Transparent OBS Browser Source countdown timer overlay (Width: 450, Height: 250, `?minutes=10&title=STARTING+SOON`).
 - `GET /overlay/subathon` (alias `GET /overlay/submatron`): Transparent OBS Browser Source subathon marathon timer overlay (Width: 450, Height: 250, `?hours=2&sec_per_thb=6&cap_hours=24`).
+- `GET /overlay/music`: Transparent OBS Browser Source music player overlay (`?song=&title=&artist=`).
+
+*(UI language preference is stored in `localStorage` and synced to the `lang` cookie for clean URLs without `?lang=` query parameters.)*
 
 ### API Endpoints
 - `POST /api/donate`: Verify Turnstile & slip image (MIME + magic bytes), enforce donation gate (`403 DONATE_CLOSED`), sanitize & filter profanity, synthesize Edge TTS (when enabled), store in DB, and broadcast donation event. Also supports mobile slip upload sessions (`GET/POST /api/donate/session`, `GET /api/donate/session/slip`).
@@ -75,9 +79,10 @@ See full request/response schemas and SSE event payloads in [API.md](./API.md).
 - `GET /api/events/status`: Current overlay connection status (`online`, `count`, `donateEnabled`, `themeFlavor`, `themeAccent`, `siteTitle`, `headerTitle`, `headerSubtitle`, `ttsEnabled`, `ttsVoice`, `ttsRate`, `ttsPitch`, `filterEnabled`, `filterAction`, `timestamp`).
 - `GET /api/events/poll`: Fallback polling for recent donations and overlay status (`?since=<ms>&client=overlay`).
 - `GET /api/events/heartbeat` & `POST /api/events/heartbeat`: Touch/renew overlay heartbeat and broadcast status (`controls` permission; `GET` requires `Authorization: Bearer <token>`, rejecting cookies with `405`).
-- `POST /api/events/control`: Dispatch remote command (`reload`, `clear`, `disconnect`, `tts`, `heartbeat`, `countdown`, `leaderboard`, `subathon`, `alert`, `bg`, `theme`) to connected overlays (`controls` or `config` permission).
+- `POST /api/events/control`: Dispatch remote command (`reload`, `clear`, `disconnect`, `tts`, `heartbeat`, `countdown`, `leaderboard`, `subathon`, `alert`, `bg`, `theme`, `music`) to connected overlays (`controls` or `config` permission).
 - `GET /api/tts`: Synthesize Microsoft Edge Neural TTS audio preview (`voice` validated against `EDGE_TTS_VOICES`, `text` capped at 500 chars; requires `config` or `controls` permission).
-- `GET /api/tiktok/webhook` & `POST /api/tiktok/webhook`: Receive TikTok gift events and stream status updates (`key` / `x-webhook-key` HMAC-authenticated, or Bearer / same-origin POST admin session).
+- `GET /api/tiktok/config`: Retrieve HMAC-derived TikTok webhook key (`controls` permission).
+- `GET /api/tiktok/webhook`, `POST /api/tiktok/webhook` (aliases `/api/tiktok/gift`): Receive TikTok gift events (`key` / `x-webhook-key` HMAC-authenticated, or Bearer / same-origin POST admin session).
 - `GET /api/tiktok/live` & `POST /api/tiktok/live`: Sync TikTok live status and auto-start/pause subathon timer with 2-minute webhook override TTL.
 - `GET /auth/discord` & `GET /auth/discord/callback`: Discord OAuth2 authorization with `state` cookie verification and env/DB whitelist validation.
 - `POST /api/manage/setup`, `POST /api/manage/login`, `POST /api/manage/logout`: Headless JSON authentication (`setup` requires `x-setup-token` matching `SESSION_SECRET`; `login` rate-limited globally and per-IP).
@@ -90,8 +95,8 @@ See full request/response schemas and SSE event payloads in [API.md](./API.md).
 - `GET /api/manage/me`, `PUT /api/manage/credentials`: Inspect admin profile/permissions/stats and rotate admin username/password (`ownerAuth`).
 - `GET /api/manage/tts`, `PUT /api/manage/tts`: Query or update TTS settings (`enabled`, `voice`, `rate`, `pitch`), persisted in DB (`config` permission for `PUT`).
 - `GET /api/manage/filter`, `PUT /api/manage/filter`: Query or update word filter settings (`enabled`, `action: censor|mute`, `words`), persisted in DB (`config` permission for `PUT`).
-- `GET /api/manage/donations`, `DELETE /api/manage/donations/:id`: Query and delete recorded donations (`dashboard` permission).
-- `GET /api/manage/overlay`, `POST /api/manage/overlay/control`: Query and control OBS overlays via JSON API (`controls` or `config` permission for `POST`).
+- `GET /api/manage/donations`, `GET /api/manage/donations/export`, `DELETE /api/manage/donations/:id`: Query, export date-range CSV (`?from=YYYY-MM-DD&to=YYYY-MM-DD` in `TIMEZONE`), and delete recorded donations (`dashboard` permission).
+- `GET /api/manage/overlay`, `POST /api/manage/overlay/control`: Query and control OBS overlays (`reload`, `clear`, `disconnect`, `tts`, `heartbeat`, `countdown`, `leaderboard`, `subathon`, `alert`, `bg`, `theme`, `music`) via JSON API (`controls` or `config` permission for `POST`).
 
 ---
 
@@ -147,6 +152,11 @@ All upstream requests use header `x-api-key: <SLIP2SURE_API_KEY>`.
 3. Set **Width** to `450` and **Height** to `250`.
 4. Automatically extends timer on donation based on `sec_per_thb` (default 6 seconds per 1 THB). Remote adjustments (+1m, +5m, +10m, -1m, pause, resume, reset) handled via `/overlay/control`.
 
+### 5. Music Player Overlay
+1. In OBS Studio, add a **Browser** source named `Stream Music`.
+2. Set **URL** to `http://localhost:5173/overlay/music` (customizable with `?song=&title=&artist=`).
+3. Control playback, volume, mute, track switching, and playlists live via `/overlay/control/music`.
+
 ---
 
 ## 5. Security Architecture & Threat Model
@@ -165,11 +175,11 @@ See [API Reference](./API.md) for full endpoint specifications.
   - `secureHeaders()` sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and strict transport security.
 - **Input Sanitization, Upload Bounds & Injection Defense**:
   - Text inputs (`donor`, `message`, header fields) sanitized by stripping C0/C1 control codes and Unicode directionality/bidi overrides (`\u202A`–`\u202E`, zero-width spaces).
-  - Slip images validated by both MIME type and binary magic bytes (`PNG`, `JPEG`, `WebP` via `isSupportedSlipImageBytes()`); mobile upload sessions require 16-char `sid` and are capped at 20 sessions / 25 MB.
+  - Slip images validated by both MIME type and binary magic bytes (`PNG`, `JPEG`, `WebP` via `isSupportedSlipImageBytes()`) with a 5 MB file limit; mobile upload sessions require a 16–64 char `sid` and persist in `donate_sessions` + `donate_session_chunks` (500 KB chunks, 15-minute TTL).
   - Profanity filtering with 270+ Thai/English words (obbaeiei/bad-words-thai) and safe-words whitelist protection (`สวัสดี`, `อีเมล`, `หีบสมบัติ`).
   - Asterisk characters (`***`) stripped from TTS spoken audio to prevent pronouncing "ดอกจัน".
   - Slip upload filenames sanitized to alphanumeric and safe characters (`[a-zA-Z0-9._-]`, max 50 chars) before upstream proxying.
   - `GET /api/tts` validates `voice` against `EDGE_TTS_VOICES`, `rate`/`pitch`/`volume` via `normalizeTtsOptions()`, and XML-escapes text.
-  - Event bus commands validated against a strict action allowlist (`reload`, `clear`, `disconnect`, `tts`, `heartbeat`, `countdown`, `leaderboard`, `subathon`, `alert`, `bg`, `theme`); SSE streams capped at `MAX_SSE_CLIENTS = 100`.
+  - Event bus commands validated against a strict action allowlist (`reload`, `clear`, `disconnect`, `tts`, `heartbeat`, `countdown`, `leaderboard`, `subathon`, `alert`, `bg`, `theme`, `music`); SSE streams capped at `MAX_SSE_CLIENTS = 100`.
 - **Duplicate Slip Prevention**:
   - Triple-layer guard: Slip2Sure upstream `is_exist` flag + in-memory `inflightRefs` lock Set + D1 `trans_ref` unique constraint (`INSERT OR IGNORE`).
