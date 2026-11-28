@@ -368,17 +368,23 @@ export function DashboardPage({
             }
 
             incomeChart = new Chart(chartCanvas, {
-              type: 'bar',
+              type: 'line',
               data: {
                 labels: monthly.map((m) => m.month),
                 datasets: [{
                   label: __t('dash_chart_title'),
                   data: monthly.map((m) => m.totalAmount),
+                  borderColor: ctpAccent,
                   backgroundColor: ctpAccent,
-                  borderColor: ctpCrust,
-                  borderWidth: 2,
-                  borderRadius: 0,
-                  maxBarThickness: 56
+                  borderWidth: 3,
+                  tension: 0,
+                  fill: false,
+                  pointStyle: 'rect',
+                  pointRadius: 5,
+                  pointHoverRadius: 7,
+                  pointBackgroundColor: ctpAccent,
+                  pointBorderColor: ctpCrust,
+                  pointBorderWidth: 2
                 }]
               },
               options: {
