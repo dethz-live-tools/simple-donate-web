@@ -162,7 +162,7 @@ export function ControlLayout({
 
           function log(msg, type = 'info') {
             if (!busLog) return;
-            const time = new Date().toLocaleTimeString('th-TH');
+            const time = new Date().toLocaleTimeString('th-TH', { timeZone: window.__TZ || 'Asia/Bangkok' });
             const el = document.createElement('div');
             el.className = 'console-entry ' + type;
             el.textContent = '[' + time + '] ' + msg;

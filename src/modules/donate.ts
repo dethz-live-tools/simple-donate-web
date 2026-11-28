@@ -3,49 +3,21 @@ import { requirePermission } from './auth'
 import { getConfig, type Bindings } from './config'
 import { getDb } from '../db/client'
 import { t, type Locale } from '../i18n'
-import { addSubathonDonation, insertDonation } from './db'
-import { broadcast, resolveDonateEnabled, resolveTtsConfig, resolveTtsEnabled, resolveFilterConfig, type DonateEvent } from './events'
+import {
+  addSubathonDonation,
+  cleanDonateSessions,
+  completeDonateSession,
+  getDonateSessionMeta,
+  getDonateSessionSlip,
+  insertDonation,
+  upsertDonateSession
+} from './db'
+import { broadcast, resolveDonateEnabled, resolveTtsConfig, resolveFilterConfig, type DonateEvent } from './events'
 import { filterWordContent } from './filter'
 import { isSupportedSlipImageBytes, verifySlip } from './slip2sure'
 import { generateEdgeTTS } from './tts'
 
 const inflightRefs = new Set<string>()
-
-// shortcut: in-memory mobile upload session map (15m TTL, max 50), move to D1/KV if multi-isolate scale needed
-type MobileUploadSession = {
-  sid: string
-  donor: string
-  type: string
-  message: string
-  slipBuffer?: ArrayBuffer
-  slipName?: string
-  slipMime?: string
-  slipUpdatedAt?: number
-  completedEvent?: { id: string; donor: string; amount: number; createdAt: number }
-  updatedAt: number
-}
-const SESSION_TTL_MS = 15 * 60 * 1000
-const MAX_SESSIONS = 20
-const MAX_SESSION_BYTES = 25 * 1024 * 1024
-const uploadSessions = new Map<string, MobileUploadSession>()
-
-function cleanSessions(incomingBytes = 0) {
-  const now = Date.now()
-  let totalBytes = 0
-  for (const [k, v] of uploadSessions) {
-    if (now - v.updatedAt > SESSION_TTL_MS) {
-      uploadSessions.delete(k)
-    } else {
-      totalBytes += v.slipBuffer?.byteLength || 0
-    }
-  }
-  while (uploadSessions.size > MAX_SESSIONS || (incomingBytes > 0 && totalBytes + incomingBytes > MAX_SESSION_BYTES && uploadSessions.size > 0)) {
-    const oldest = uploadSessions.keys().next().value
-    if (!oldest) break
-    totalBytes -= uploadSessions.get(oldest)?.slipBuffer?.byteLength || 0
-    uploadSessions.delete(oldest)
-  }
-}
 
 function sanitizeSid(raw: unknown): string {
   const s = String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
@@ -59,12 +31,35 @@ function sanitizeInput(text: string, maxLen: number): string {
     .slice(0, maxLen)
 }
 
+function detectImageMime(head: Uint8Array, declaredMime: string): string {
+  if (head.length >= 4 && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) {
+    return 'image/png'
+  }
+  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) {
+    return 'image/jpeg'
+  }
+  if (
+    head.length >= 12 &&
+    head[0] === 0x52 &&
+    head[1] === 0x49 &&
+    head[2] === 0x46 &&
+    head[3] === 0x46 &&
+    head[8] === 0x57 &&
+    head[9] === 0x45 &&
+    head[10] === 0x42 &&
+    head[11] === 0x50
+  ) {
+    return 'image/webp'
+  }
+  return ['image/png', 'image/jpeg', 'image/webp'].includes(declaredMime) ? declaredMime : 'image/jpeg'
+}
+
 export const donateRoute = new Hono<{ Bindings: Bindings }>()
-  .get('/session', (c) => {
-    cleanSessions()
+  .get('/session', async (c) => {
     const sid = sanitizeSid(c.req.query('sid'))
     if (!sid) return c.json({ ok: false, error: 'INVALID_SID' }, 400)
-    const sess = uploadSessions.get(sid)
+    const db = getDb(c.env)
+    const sess = await getDonateSessionMeta(db, sid)
     if (!sess) {
       return c.json({ ok: true, exists: false, sid })
     }
@@ -75,7 +70,7 @@ export const donateRoute = new Hono<{ Bindings: Bindings }>()
       donor: sess.donor,
       type: sess.type,
       message: sess.message,
-      hasSlip: Boolean(sess.slipBuffer),
+      hasSlip: sess.hasSlip,
       slipName: sess.slipName || '',
       slipMime: sess.slipMime || '',
       slipUpdatedAt: sess.slipUpdatedAt || 0,
@@ -83,29 +78,26 @@ export const donateRoute = new Hono<{ Bindings: Bindings }>()
       updatedAt: sess.updatedAt
     })
   })
-  .get('/session/slip', (c) => {
-    cleanSessions()
+  .get('/session/slip', async (c) => {
     const sid = sanitizeSid(c.req.query('sid'))
-    const sess = sid ? uploadSessions.get(sid) : undefined
-    if (!sess || !sess.slipBuffer) return c.text('Not found', 404)
-    return new Response(sess.slipBuffer, {
+    if (!sid) return c.text('Not found', 404)
+    const slip = await getDonateSessionSlip(getDb(c.env), sid)
+    if (!slip) return c.text('Not found', 404)
+    return new Response(slip.bytes, {
       headers: {
-        'Content-Type': sess.slipMime || 'image/jpeg',
+        'Content-Type': slip.slipMime || 'image/jpeg',
         'Cache-Control': 'no-store'
       }
     })
   })
   .post('/session', async (c) => {
-    cleanSessions()
     const T = (k: Parameters<typeof t>[1]) => t((c.get('lang') || 'th') as Locale, k)
-    if (!(await resolveDonateEnabled(c.env))) {
-      return c.json({ ok: false, code: 'DONATE_CLOSED', error: T('err_donate_closed') }, 403)
-    }
     const contentType = c.req.header('content-type') || ''
     let sid = ''
     let donor: string | undefined
     let type: string | undefined
     let message: string | undefined
+    let clearSlip = false
     let file: File | null = null
 
     if (contentType.includes('multipart/form-data')) {
@@ -124,72 +116,78 @@ export const donateRoute = new Hono<{ Bindings: Bindings }>()
       if (typeof body.donor === 'string') donor = sanitizeInput(body.donor, 50)
       if (typeof body.type === 'string') type = body.type === 'truemoney' ? 'truemoney' : 'bank-image'
       if (typeof body.message === 'string') message = sanitizeInput(body.message, 200)
+      if (body.clearSlip === true) clearSlip = true
     }
 
     if (!sid) return c.json({ ok: false, error: 'INVALID_SID' }, 400)
 
-    const existing = uploadSessions.get(sid) || {
-      sid,
-      donor: '',
-      type: 'bank-image',
-      message: '',
-      updatedAt: Date.now()
-    }
+    const db = getDb(c.env)
+    cleanDonateSessions(db).catch(() => {})
 
-    if (donor !== undefined) existing.donor = donor
-    if (type !== undefined) existing.type = type
-    if (message !== undefined) existing.message = message
-
+    let slipPayload: { buffer: ArrayBuffer; name: string; mime: string } | undefined
     if (file) {
-      if (file.size > 5 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      if (!(await resolveDonateEnabled(c.env))) {
+        return c.json({ ok: false, code: 'DONATE_CLOSED', error: T('err_donate_closed') }, 403)
+      }
+      if (file.size > 5 * 1024 * 1024) {
         return c.json({ ok: false, error: T('err_file_type') }, 400)
       }
       const buf = await file.arrayBuffer()
-      if (!isSupportedSlipImageBytes(new Uint8Array(buf, 0, Math.min(12, buf.byteLength)))) {
+      const head = new Uint8Array(buf, 0, Math.min(12, buf.byteLength))
+      if (!isSupportedSlipImageBytes(head)) {
         return c.json({ ok: false, error: T('err_file_type') }, 400)
       }
-      cleanSessions(buf.byteLength)
-      existing.slipBuffer = buf
-      existing.slipName = (file.name || 'slip.jpg').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 50) || 'slip.jpg'
-      existing.slipMime = file.type
-      existing.slipUpdatedAt = Date.now()
-      existing.completedEvent = undefined
+      const safeName = (file.name || 'slip.jpg').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 50) || 'slip.jpg'
+      slipPayload = {
+        buffer: buf,
+        name: safeName,
+        mime: detectImageMime(head, file.type)
+      }
     }
 
-    existing.updatedAt = Date.now()
-    uploadSessions.set(sid, existing)
+    const updated = await upsertDonateSession(db, sid, {
+      donor,
+      type,
+      message,
+      clearSlip,
+      slip: slipPayload
+    })
 
     return c.json({
       ok: true,
       sid,
-      donor: existing.donor,
-      type: existing.type,
-      message: existing.message,
-      hasSlip: Boolean(existing.slipBuffer),
-      slipName: existing.slipName || '',
-      slipUpdatedAt: existing.slipUpdatedAt || 0,
-      updatedAt: existing.updatedAt
+      donor: updated.donor,
+      type: updated.type,
+      message: updated.message,
+      hasSlip: updated.hasSlip,
+      slipName: updated.slipName || '',
+      slipUpdatedAt: updated.slipUpdatedAt || 0,
+      updatedAt: updated.updatedAt
     })
   })
   .post('/', async (c) => {
-    cleanSessions()
     const T = (k: Parameters<typeof t>[1]) => t((c.get('lang') || 'th') as Locale, k)
     if (!(await resolveDonateEnabled(c.env))) {
       return c.json({ ok: false, code: 'DONATE_CLOSED', error: T('err_donate_closed') }, 403)
     }
+    const db = getDb(c.env)
+    cleanDonateSessions(db).catch(() => {})
     const cfg = getConfig(c.env)
     const form = await c.req.formData()
     const sid = sanitizeSid(form.get('sid'))
-    const sess = sid ? uploadSessions.get(sid) : undefined
+    const sess = sid ? await getDonateSessionMeta(db, sid) : null
     const donorInput = sanitizeInput(String(form.get('donor') || sess?.donor || ''), 50)
     const message = sanitizeInput(String(form.get('message') || sess?.message || ''), 200)
 
     const rawImage = form.get('image')
-    if ((!rawImage || typeof rawImage === 'string' || !(rawImage instanceof File) || rawImage.size === 0) && sess?.slipBuffer) {
-      form.set(
-        'image',
-        new File([sess.slipBuffer], sess.slipName || 'slip.jpg', { type: sess.slipMime || 'image/jpeg' })
-      )
+    if ((!rawImage || typeof rawImage === 'string' || !(rawImage instanceof File) || rawImage.size === 0) && sid && sess?.hasSlip) {
+      const slip = await getDonateSessionSlip(db, sid)
+      if (slip) {
+        form.set(
+          'image',
+          new File([slip.bytes], slip.slipName || 'slip.jpg', { type: slip.slipMime || 'image/jpeg' })
+        )
+      }
     }
 
     // ponytail: native fetch to cloudflare turnstile siteverify, saves slip2sure api quota
@@ -274,18 +272,18 @@ export const donateRoute = new Hono<{ Bindings: Bindings }>()
         createdAt: Date.now()
       }
 
-      if (!(await insertDonation(getDb(c.env), ev))) {
+      if (!(await insertDonation(db, ev))) {
         return c.json({ ok: false, code: 'DUPLICATE_SLIP', error: T('err_duplicate_slip') }, 400)
       }
-      if (sess) {
-        sess.slipBuffer = undefined
-        sess.slipName = undefined
-        sess.slipMime = undefined
-        sess.slipUpdatedAt = 0
-        sess.completedEvent = { id: ev.id, donor: ev.donor, amount: ev.amount, createdAt: ev.createdAt }
-        sess.updatedAt = Date.now()
+      if (sid && sess) {
+        await completeDonateSession(db, sid, {
+          id: ev.id,
+          donor: ev.donor,
+          amount: ev.amount,
+          createdAt: ev.createdAt
+        })
       }
-      const subathonState = await addSubathonDonation(getDb(c.env), verified.amount)
+      const subathonState = await addSubathonDonation(db, verified.amount)
       broadcast(ev)
       return c.json({ ok: true, event: ev, subathonState })
     } finally {

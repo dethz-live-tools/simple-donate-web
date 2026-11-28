@@ -1,6 +1,6 @@
 import { Hono, type Context, type Next } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
-import type { Bindings } from './config'
+import { formatDateKey, formatTimeInTz, resolveTimezone, type Bindings } from './config'
 import { getDb } from '../db/client'
 import {
   addDiscordWhitelist,
@@ -17,6 +17,7 @@ import {
   getDonationStats,
   getSubathonState,
   isDiscordWhitelisted,
+  listAllNonTestDonations,
   listDiscordWhitelist,
   listDonations,
   parseDiscordPermissions,
@@ -873,6 +874,53 @@ export const manageRoute = new Hono<{ Bindings: Bindings }>()
       getDonationStats(getDb(c.env))
     ])
     return c.json({ ok: true, stats, items })
+  })
+  .get('/donations/export', requirePermission('dashboard'), async (c) => {
+    const from = String(c.req.query('from') || '').trim()
+    const to = String(c.req.query('to') || '').trim()
+    const dateRe = /^\d{4}-\d{2}-\d{2}$/
+    if ((from && !dateRe.test(from)) || (to && !dateRe.test(to))) {
+      return c.json({ ok: false, error: 'INVALID_DATE_RANGE' }, 400)
+    }
+    const tz = resolveTimezone(c.env)
+    const all = await listAllNonTestDonations(getDb(c.env))
+    const filtered = all.filter((d) => {
+      const dateKey = formatDateKey(d.createdAt, tz)
+      if (from && dateKey < from) return false
+      if (to && dateKey > to) return false
+      return true
+    })
+    if (filtered.length === 0) {
+      return c.json({ ok: false, error: 'NO_DATA_IN_RANGE' }, 404)
+    }
+    const esc = (v: unknown) => {
+      let s = String(v ?? '')
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
+      return '"' + s.replace(/"/g, '""') + '"'
+    }
+    const lines = ['date,time,donor,amount_thb,channel,trans_ref,message']
+    for (const d of filtered) {
+      lines.push(
+        [
+          esc(formatDateKey(d.createdAt, tz)),
+          esc(formatTimeInTz(d.createdAt, tz, 'en-GB')),
+          esc(d.donor),
+          esc(d.amount),
+          esc(d.type === 'truemoney' ? 'TRUEMONEY' : 'BANK/PP'),
+          esc(d.transRef || ''),
+          esc(d.message || '')
+        ].join(',')
+      )
+    }
+    const labelFrom = from || formatDateKey(filtered[filtered.length - 1].createdAt, tz)
+    const labelTo = to || formatDateKey(filtered[0].createdAt, tz)
+    return new Response('\uFEFF' + lines.join('\r\n'), {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="donations_${labelFrom}_to_${labelTo}.csv"`,
+        'Cache-Control': 'no-store'
+      }
+    })
   })
   .delete('/donations/:id', requirePermission('dashboard'), async (c) => {
     const id = c.req.param('id')

@@ -1,3 +1,5 @@
+import { useRequestContext } from 'hono/jsx-renderer'
+import { formatDateTimeInTz } from '../modules/config'
 import { DISCORD_PERMISSIONS, type DiscordPermission, type DiscordWhitelistEntry } from '../modules/db'
 import type { OverlayStatus } from '../modules/events'
 import { t, type I18nKey, type Locale } from '../i18n'
@@ -22,6 +24,11 @@ export function AccessPage({
   lang?: Locale
 }) {
   const T = (key: I18nKey, vars?: Record<string, string | number>) => t(lang, key, vars)
+  let timezone = 'Asia/Bangkok'
+  try {
+    const tz = useRequestContext()?.get('timezone' as any)
+    if (typeof tz === 'string' && tz) timezone = tz
+  } catch {}
 
   return (
     <div class="container wide">
@@ -180,7 +187,7 @@ export function AccessPage({
                         </span>
                       </td>
                       <td style="font-family:var(--font-mono); font-size:13px; white-space:nowrap;">
-                        {item.createdAt ? new Date(item.createdAt).toLocaleString('th-TH') : '-'}
+                        {item.createdAt ? formatDateTimeInTz(item.createdAt, timezone) : '-'}
                       </td>
                       <td>
                         {isEnv ? (
@@ -306,7 +313,7 @@ export function AccessPage({
 
               const tdTime = document.createElement('td');
               tdTime.style.cssText = 'font-family:var(--font-mono);font-size:13px;white-space:nowrap;';
-              tdTime.textContent = item.createdAt ? new Date(item.createdAt).toLocaleString('th-TH') : '-';
+              tdTime.textContent = item.createdAt ? new Date(item.createdAt).toLocaleString('th-TH', { timeZone: window.__TZ || 'Asia/Bangkok' }) : '-';
 
               const tdAct = document.createElement('td');
               if (isEnv) {

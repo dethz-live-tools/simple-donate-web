@@ -56,3 +56,22 @@ CREATE TABLE IF NOT EXISTS discord_whitelist (
   permissions TEXT NOT NULL DEFAULT 'dashboard,controls,config',
   created_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS donate_sessions (
+  sid TEXT PRIMARY KEY,
+  donor TEXT NOT NULL DEFAULT '',
+  type TEXT NOT NULL DEFAULT 'bank-image',
+  message TEXT NOT NULL DEFAULT '',
+  slip_name TEXT NOT NULL DEFAULT '',
+  slip_mime TEXT NOT NULL DEFAULT '',
+  slip_updated_at INTEGER NOT NULL DEFAULT 0,
+  completed_json TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS donate_session_chunks (
+  id TEXT PRIMARY KEY,
+  sid TEXT NOT NULL,
+  idx INTEGER NOT NULL,
+  data TEXT NOT NULL
+);

@@ -1,6 +1,7 @@
-import { and, desc, eq, gt, ne, sql } from 'drizzle-orm'
-import { admins, discordWhitelist, donations, subathonState } from '../db/schema'
+import { and, asc, desc, eq, gt, lt, ne, sql } from 'drizzle-orm'
+import { admins, discordWhitelist, donateSessionChunks, donateSessions, donations, subathonState } from '../db/schema'
 import { getDb, type AppDatabase } from '../db/client'
+import { formatDateKey } from './config'
 import type { DonateEvent } from './events'
 import { normalizeTtsOptions } from './tts'
 
@@ -133,6 +134,27 @@ function ensureSchema(db: AppDatabase): Promise<void> {
     await db
       .execute(sql`alter table discord_whitelist add column permissions text not null default 'dashboard,controls,config'`)
       .catch(() => {})
+    await db.execute(
+      sql`create table if not exists donate_sessions (
+        sid text primary key,
+        donor text not null default '',
+        type text not null default 'bank-image',
+        message text not null default '',
+        slip_name text not null default '',
+        slip_mime text not null default '',
+        slip_updated_at bigint not null default 0,
+        completed_json text not null default '',
+        updated_at bigint not null
+      )`
+    )
+    await db.execute(
+      sql`create table if not exists donate_session_chunks (
+        id text primary key,
+        sid text not null,
+        idx integer not null,
+        data text not null
+      )`
+    )
   })()
   return schemaReady
 }
@@ -621,6 +643,53 @@ export async function listDonations(
   })
 }
 
+export async function listAllNonTestDonations(db: AppDatabase, limit = 10000): Promise<DonateEvent[]> {
+  await ensureSchema(db)
+  const rows = await db
+    .select()
+    .from(donations)
+    .where(ne(donations.type, 'test'))
+    .orderBy(desc(donations.createdAt))
+    .limit(limit)
+  return rows.map((r) => {
+    const sr = r.sampleRate === null || r.sampleRate === undefined ? 24000 : num(r.sampleRate)
+    return {
+      id: str(r.id),
+      donor: str(r.donor),
+      amount: num(r.amount),
+      message: str(r.message),
+      type: str(r.type),
+      transRef: str(r.transRef),
+      audioBase64: r.audioBase64 ? str(r.audioBase64) : undefined,
+      sampleRate: sr || 24000,
+      ttsEnabled: sr > 0,
+      createdAt: num(r.createdAt)
+    }
+  })
+}
+
+export type DailyDonationSummary = {
+  date: string
+  count: number
+  totalAmount: number
+}
+
+export function aggregateDailyDonations(items: DonateEvent[], timeZone: string): DailyDonationSummary[] {
+  const map = new Map<string, DailyDonationSummary>()
+  for (const d of items) {
+    if (!d || d.type === 'test') continue
+    const date = formatDateKey(d.createdAt, timeZone)
+    const cur = map.get(date)
+    if (cur) {
+      cur.count += 1
+      cur.totalAmount += Number(d.amount || 0)
+    } else {
+      map.set(date, { date, count: 1, totalAmount: Number(d.amount || 0) })
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date))
+}
+
 export type LeaderboardEntry = {
   donor: string
   total: number
@@ -991,4 +1060,221 @@ export async function addSubathonDonation(
   }
 
   return await saveSubathonState(db, next)
+}
+
+export type DonateSessionMeta = {
+  sid: string
+  donor: string
+  type: string
+  message: string
+  hasSlip: boolean
+  slipName: string
+  slipMime: string
+  slipUpdatedAt: number
+  completedEvent: { id: string; donor: string; amount: number; createdAt: number } | null
+  updatedAt: number
+}
+
+const SESSION_DB_TTL_MS = 15 * 60 * 1000
+const SLIP_CHUNK_CHARS = 500_000
+
+function bufferToBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf)
+  let binary = ''
+  const step = 0x8000
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step))
+  }
+  return btoa(binary)
+}
+
+function base64ToUint8Array(b64: string): Uint8Array {
+  const binary = atob(b64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return bytes
+}
+
+export async function cleanDonateSessions(db: AppDatabase, ttlMs = SESSION_DB_TTL_MS): Promise<void> {
+  await ensureSchema(db)
+  const cutoff = Date.now() - ttlMs
+  const expired = await db
+    .select({ sid: donateSessions.sid })
+    .from(donateSessions)
+    .where(lt(donateSessions.updatedAt, cutoff))
+    .limit(50)
+  for (const r of expired) {
+    const sid = str(r.sid)
+    if (!sid) continue
+    await db.delete(donateSessionChunks).where(eq(donateSessionChunks.sid, sid)).returning({ id: donateSessionChunks.id })
+    await db.delete(donateSessions).where(eq(donateSessions.sid, sid)).returning({ sid: donateSessions.sid })
+  }
+}
+
+export async function getDonateSessionMeta(db: AppDatabase, sid: string): Promise<DonateSessionMeta | null> {
+  await ensureSchema(db)
+  const [row] = await db.select().from(donateSessions).where(eq(donateSessions.sid, sid)).limit(1)
+  if (!row) return null
+  const updatedAt = num(row.updatedAt)
+  if (Date.now() - updatedAt > SESSION_DB_TTL_MS) {
+    await db.delete(donateSessionChunks).where(eq(donateSessionChunks.sid, sid)).returning({ id: donateSessionChunks.id })
+    await db.delete(donateSessions).where(eq(donateSessions.sid, sid)).returning({ sid: donateSessions.sid })
+    return null
+  }
+  const slipUpdatedAt = num(row.slipUpdatedAt)
+  let completedEvent: DonateSessionMeta['completedEvent'] = null
+  const rawCompleted = str(row.completedJson)
+  if (rawCompleted) {
+    try {
+      completedEvent = JSON.parse(rawCompleted)
+    } catch {}
+  }
+  return {
+    sid: str(row.sid),
+    donor: str(row.donor),
+    type: str(row.type) || 'bank-image',
+    message: str(row.message),
+    hasSlip: slipUpdatedAt > 0 && Boolean(str(row.slipName)),
+    slipName: str(row.slipName),
+    slipMime: str(row.slipMime) || 'image/jpeg',
+    slipUpdatedAt,
+    completedEvent,
+    updatedAt
+  }
+}
+
+export async function getDonateSessionSlip(
+  db: AppDatabase,
+  sid: string
+): Promise<{ bytes: Uint8Array; slipName: string; slipMime: string } | null> {
+  const meta = await getDonateSessionMeta(db, sid)
+  if (!meta || !meta.hasSlip) return null
+  const chunks = await db
+    .select()
+    .from(donateSessionChunks)
+    .where(eq(donateSessionChunks.sid, sid))
+    .orderBy(asc(donateSessionChunks.idx))
+  if (!chunks.length) return null
+  const b64 = chunks.map((c) => str(c.data)).join('')
+  if (!b64) return null
+  return {
+    bytes: base64ToUint8Array(b64),
+    slipName: meta.slipName || 'slip.jpg',
+    slipMime: meta.slipMime || 'image/jpeg'
+  }
+}
+
+export async function upsertDonateSession(
+  db: AppDatabase,
+  sid: string,
+  update: {
+    donor?: string
+    type?: string
+    message?: string
+    clearSlip?: boolean
+    slip?: { buffer: ArrayBuffer; name: string; mime: string }
+  }
+): Promise<DonateSessionMeta> {
+  await ensureSchema(db)
+  const existing = await getDonateSessionMeta(db, sid)
+  const now = Date.now()
+  const donor = update.donor !== undefined ? update.donor : (existing?.donor ?? '')
+  const type = update.type !== undefined ? update.type : (existing?.type ?? 'bank-image')
+  const message = update.message !== undefined ? update.message : (existing?.message ?? '')
+
+  let slipName = existing?.slipName ?? ''
+  let slipMime = existing?.slipMime ?? ''
+  let slipUpdatedAt = existing?.slipUpdatedAt ?? 0
+  let completedJson = existing?.completedEvent ? JSON.stringify(existing.completedEvent) : ''
+
+  if (update.clearSlip) {
+    await db.delete(donateSessionChunks).where(eq(donateSessionChunks.sid, sid)).returning({ id: donateSessionChunks.id })
+    slipName = ''
+    slipMime = ''
+    slipUpdatedAt = 0
+  }
+
+  if (update.slip) {
+    await db.delete(donateSessionChunks).where(eq(donateSessionChunks.sid, sid)).returning({ id: donateSessionChunks.id })
+    const b64 = bufferToBase64(update.slip.buffer)
+    let idx = 0
+    for (let pos = 0; pos < b64.length; pos += SLIP_CHUNK_CHARS) {
+      const part = b64.slice(pos, pos + SLIP_CHUNK_CHARS)
+      const chunkId = `${sid}:${String(idx).padStart(4, '0')}`
+      await db
+        .insert(donateSessionChunks)
+        .values({ id: chunkId, sid, idx, data: part })
+        .onConflictDoUpdate({ target: donateSessionChunks.id, set: { data: part } })
+        .returning({ id: donateSessionChunks.id })
+      idx++
+    }
+    slipName = update.slip.name
+    slipMime = update.slip.mime
+    slipUpdatedAt = now
+    completedJson = ''
+  }
+
+  await db
+    .insert(donateSessions)
+    .values({
+      sid,
+      donor,
+      type,
+      message,
+      slipName,
+      slipMime,
+      slipUpdatedAt,
+      completedJson,
+      updatedAt: now
+    })
+    .onConflictDoUpdate({
+      target: donateSessions.sid,
+      set: {
+        donor,
+        type,
+        message,
+        slipName,
+        slipMime,
+        slipUpdatedAt,
+        completedJson,
+        updatedAt: now
+      }
+    })
+    .returning({ sid: donateSessions.sid })
+
+  return {
+    sid,
+    donor,
+    type,
+    message,
+    hasSlip: slipUpdatedAt > 0 && Boolean(slipName),
+    slipName,
+    slipMime: slipMime || 'image/jpeg',
+    slipUpdatedAt,
+    completedEvent: completedJson ? JSON.parse(completedJson) : null,
+    updatedAt: now
+  }
+}
+
+export async function completeDonateSession(
+  db: AppDatabase,
+  sid: string,
+  completed: { id: string; donor: string; amount: number; createdAt: number }
+): Promise<void> {
+  await ensureSchema(db)
+  await db.delete(donateSessionChunks).where(eq(donateSessionChunks.sid, sid)).returning({ id: donateSessionChunks.id })
+  const now = Date.now()
+  await db
+    .update(donateSessions)
+    .set({
+      slipName: '',
+      slipMime: '',
+      slipUpdatedAt: 0,
+      completedJson: JSON.stringify(completed),
+      updatedAt: now
+    })
+    .where(eq(donateSessions.sid, sid))
+    .returning({ sid: donateSessions.sid })
 }

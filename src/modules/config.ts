@@ -10,6 +10,7 @@ export type AppConfig = {
   truewalletId: string
   turnstileSiteKey: string
   turnstileSecret: string
+  timezone: string
 }
 
 export type Bindings = {
@@ -44,6 +45,36 @@ export type Bindings = {
   DISCORD_ID?: string
   SESSION_TIMEOUT?: string
   REFRESH_TOKEN_TIMEOUT?: string
+  TIMEZONE?: string
+  TZ?: string
+}
+
+export function resolveTimezone(env?: Bindings): string {
+  const meta = (import.meta as any).env || {}
+  const candidate = String(env?.TIMEZONE || env?.TZ || meta.TIMEZONE || meta.TZ || 'Asia/Bangkok').trim() || 'Asia/Bangkok'
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: candidate })
+    return candidate
+  } catch {
+    return 'Asia/Bangkok'
+  }
+}
+
+export function formatDateKey(ts: number, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date(ts))
+}
+
+export function formatTimeInTz(ts: number, timeZone: string, locale = 'th-TH'): string {
+  return new Date(ts).toLocaleTimeString(locale, { timeZone })
+}
+
+export function formatDateTimeInTz(ts: number, timeZone: string, locale = 'th-TH'): string {
+  return new Date(ts).toLocaleString(locale, { timeZone })
 }
 
 export function getConfig(env?: Bindings): AppConfig {
@@ -63,6 +94,7 @@ export function getConfig(env?: Bindings): AppConfig {
     promptpayId: pickPublic('PROMPTPAY_ID', 'VITE_PROMPTPAY_ID'),
     truewalletId: pickPublic('TRUEWALLET_ID', 'VITE_TRUEWALLET_ID'),
     turnstileSiteKey: pickPublic('TURNSTILE_SITE_KEY', 'VITE_TURNSTILE_SITE_KEY'),
-    turnstileSecret: pickSecret('TURNSTILE_SECRET_KEY', 'VITE_TURNSTILE_SECRET_KEY')
+    turnstileSecret: pickSecret('TURNSTILE_SECRET_KEY', 'VITE_TURNSTILE_SECRET_KEY'),
+    timezone: resolveTimezone(env)
   }
 }

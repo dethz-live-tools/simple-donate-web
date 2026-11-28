@@ -70,3 +70,22 @@ export const discordWhitelist = pgTable('discord_whitelist', {
   permissions: text('permissions').notNull().default('dashboard,controls,config'),
   createdAt: int64('created_at').notNull()
 })
+
+export const donateSessions = pgTable('donate_sessions', {
+  sid: text('sid').primaryKey(),
+  donor: text('donor').notNull().default(''),
+  type: text('type').notNull().default('bank-image'),
+  message: text('message').notNull().default(''),
+  slipName: text('slip_name').notNull().default(''),
+  slipMime: text('slip_mime').notNull().default(''),
+  slipUpdatedAt: int64('slip_updated_at').notNull().default(0),
+  completedJson: text('completed_json').notNull().default(''),
+  updatedAt: int64('updated_at').notNull()
+})
+
+export const donateSessionChunks = pgTable('donate_session_chunks', {
+  id: text('id').primaryKey(),
+  sid: text('sid').notNull(),
+  idx: integer('idx', { mode: 'number' }).notNull(),
+  data: text('data').notNull()
+})

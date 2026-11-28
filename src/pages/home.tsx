@@ -371,9 +371,9 @@ export function HomePage({
 
           // Same-session desktop <-> mobile slip upload
           const urlParams = new URLSearchParams(window.location.search);
-          const urlSid = urlParams.get('sid') || '';
-          const isMobileLinked = Boolean(urlSid);
-          let sid = urlSid;
+          const urlSid = (urlParams.get('sid') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+          const isMobileLinked = urlSid.length >= 16;
+          let sid = isMobileLinked ? urlSid : '';
           if (!sid) {
             try { sid = sessionStorage.getItem('donate_sid') || ''; } catch {}
           }
@@ -449,18 +449,24 @@ export function HomePage({
             if (dzText) {
               dzText.textContent = isMobileLinked ? __t('home_dropzone_mobile') : __t('home_dropzone_desktop');
             }
+            fetch('/api/donate/session', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sid, clearSlip: true })
+            }).catch(() => {});
           });
 
           let donateOpen = ${donateEnabled ? 'true' : 'false'};
           let lastSyncedSlipAt = 0;
           let lastCompletedId = '';
           let metaTimer = null;
+          let mobileBootstrapped = false;
           const sumDonor = document.getElementById('sumDonor');
           const sumChannel = document.getElementById('sumChannel');
           const sumMessage = document.getElementById('sumMessage');
 
           function pushSessionMeta() {
-            if (isMobileLinked || !donateOpen) return;
+            if (isMobileLinked) return;
             if (metaTimer) clearTimeout(metaTimer);
             metaTimer = setTimeout(() => {
               fetch('/api/donate/session', {
@@ -473,11 +479,14 @@ export function HomePage({
                   message: msgInput?.value || ''
                 })
               }).catch(() => {});
-            }, 250);
+            }, 200);
           }
 
           slipType?.addEventListener('change', pushSessionMeta);
           msgInput?.addEventListener('input', pushSessionMeta);
+          mobileUploadBlock?.addEventListener('toggle', () => {
+            if (mobileUploadBlock.open) pushSessionMeta();
+          });
 
           function showStatusError(msg) {
             const status = document.getElementById('statusBox');
@@ -499,7 +508,8 @@ export function HomePage({
               return;
             }
             const okTypes = ['image/png', 'image/jpeg', 'image/webp'];
-            if (!okTypes.includes(file.type) || file.size > 5 * 1024 * 1024) {
+            const okExt = /\\.(png|jpe?g|webp)$/i.test(file.name || '');
+            if ((!okTypes.includes(file.type) && !(!file.type && okExt) && !(file.type === 'application/octet-stream' && okExt)) || file.size > 5 * 1024 * 1024) {
               if (fileInput) fileInput.value = '';
               setSlipPreview(null);
               showStatusError(__t('err_file_type'));
@@ -528,9 +538,9 @@ export function HomePage({
             }
             try {
               const r = await fetch('/api/donate/session', { method: 'POST', body: fd });
-              const d = await r.json();
+              const d = await r.json().catch(() => null);
               if (!r.ok || !d?.ok) {
-                const errMsg = d?.error || __t('err_donate_closed');
+                const errMsg = d?.error || __t('err_verify_failed');
                 showStatusError(errMsg);
                 if (isMobileLinked && mobileLinkedBanner) {
                   mobileLinkedBanner.style.color = 'var(--ctp-red)';
@@ -550,14 +560,34 @@ export function HomePage({
                   mobileStatusEl.textContent = __t('home_slip_ready', { name });
                 }
               }
-            } catch {}
+            } catch (err) {
+              const errMsg = err?.message || __t('err_upstream');
+              showStatusError(errMsg);
+              if (isMobileLinked && mobileLinkedBanner) {
+                mobileLinkedBanner.style.color = 'var(--ctp-red)';
+                mobileLinkedBanner.textContent = errMsg;
+              }
+            }
           }
 
           async function pollSessionState() {
             try {
               const r = await fetch('/api/donate/session?sid=' + encodeURIComponent(sid));
               const d = await r.json();
-              if (!d || !d.ok || !d.exists) return;
+              if (!d || !d.ok) return;
+              if (!d.exists) {
+                if (isMobileLinked && !mobileBootstrapped) {
+                  mobileBootstrapped = true;
+                  fetch('/api/donate/session', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sid })
+                  }).catch(() => {});
+                } else if (!isMobileLinked) {
+                  pushSessionMeta();
+                }
+                return;
+              }
 
               if (sumDonor) sumDonor.textContent = d.donor || __t('home_sum_donor_default');
               if (sumChannel) sumChannel.textContent = d.type === 'truemoney' ? __t('home_sum_channel_truemoney') : __t('home_sum_channel_bank');
@@ -575,7 +605,6 @@ export function HomePage({
               }
 
               if (d.hasSlip && d.slipUpdatedAt > lastSyncedSlipAt) {
-                lastSyncedSlipAt = d.slipUpdatedAt;
                 fileInput.required = false;
                 const name = d.slipName || 'slip.jpg';
                 dzText.textContent = __t('home_selected_mobile', { name });
@@ -588,12 +617,17 @@ export function HomePage({
                     const imgRes = await fetch('/api/donate/session/slip?sid=' + encodeURIComponent(sid));
                     if (imgRes.ok) {
                       const blob = await imgRes.blob();
-                      const dt = new DataTransfer();
-                      dt.items.add(new File([blob], name, { type: d.slipMime || blob.type || 'image/jpeg' }));
-                      fileInput.files = dt.files;
+                      lastSyncedSlipAt = d.slipUpdatedAt;
+                      try {
+                        const dt = new DataTransfer();
+                        dt.items.add(new File([blob], name, { type: d.slipMime || blob.type || 'image/jpeg' }));
+                        fileInput.files = dt.files;
+                      } catch {}
                       setSlipPreview(blob);
                     }
                   } catch {}
+                } else {
+                  lastSyncedSlipAt = d.slipUpdatedAt;
                 }
               }
 
@@ -718,7 +752,11 @@ export function HomePage({
           });
 
           function applyDonateState(open) {
+            const wasClosed = !donateOpen;
             donateOpen = open;
+            if (open && wasClosed && !isMobileLinked) {
+              pushSessionMeta();
+            }
             const banner = document.getElementById('donateClosedBanner');
             if (banner) banner.style.display = open ? 'none' : 'block';
             const payBlock = document.getElementById('paymentInfoBlock');

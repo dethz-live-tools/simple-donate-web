@@ -6,6 +6,7 @@ const themeRuntimeScript = `;window.__applyTheme=function(f,a){if(f)document.doc
 
 export const renderer = jsxRenderer((_props, c) => {
   const lang = (c.get('lang') || 'th') as Locale
+  const timezone = (c.get('timezone' as any) || 'Asia/Bangkok') as string
   const flavor = (c.get('themeFlavor') || 'macchiato') as string
   const accent = (c.get('themeAccent') || 'sapphire') as string
   const siteTitle = (c.get('siteTitle') || '').trim() || 'Donate Tools'
@@ -27,7 +28,7 @@ export const renderer = jsxRenderer((_props, c) => {
           integrity="sha384-nLoOnA/BDh8A/jxqtckg4DumuCGOBYUnNJLZdQz/zfYNp3wcjGSoWTAzgko06G/2"
           crossOrigin="anonymous"
         ></script>
-        <script dangerouslySetInnerHTML={{ __html: clientI18n(lang) + themeRuntimeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: `window.__TZ=${JSON.stringify(timezone)};` + clientI18n(lang) + themeRuntimeScript }} />
       </head>
       <body>{_props.children}</body>
     </html>

@@ -5,6 +5,12 @@
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
   "main": "./src/index.tsx",
+  "routes": [
+    {
+      "pattern": "donate.detzz.in.th",
+      "custom_domain": true
+    }
+  ],
   "vars": {
     "ACCOUNT_NAME": "นายศุภกฤต ภิญโญวรพจน์",
     "BANK_NAME": "",
@@ -14,7 +20,8 @@
     "TURNSTILE_SITE_KEY": "0x4AAAAAAFsDEJrv5csefss-",
     "TTS_ENABLED": "true",
     "DISCORD_CLIENT_ID": "1277891155022970900",
-    "DISCORD_ALLOWED_USER_IDS": "387465159322632202"
+    "DISCORD_ALLOWED_USER_IDS": "387465159322632202",
+    "TIMEZONE": "Asia/Bangkok"
   },
   "d1_databases": [
     {

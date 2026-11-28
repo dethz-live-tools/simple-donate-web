@@ -323,5 +323,13 @@
   "ctrl_music_add_to_playlist": "Add to playlist",
   "ctrl_music_send_playlist": "Send playlist to overlay",
   "ctrl_music_clear_playlist": "Clear playlist",
-  "err_music_playlist_empty": "Playlist is empty"
+  "err_music_playlist_empty": "Playlist is empty",
+  "dash_chart_title": "Daily transactions",
+  "dash_chart_subtitle": "Transaction count per day ({tz})",
+  "dash_chart_empty": "No transaction data to chart yet",
+  "dash_chart_tx_unit": "{count} tx",
+  "dash_export_from": "From",
+  "dash_export_to": "To",
+  "dash_export_btn": "Export CSV",
+  "dash_export_no_data": "No transactions available to export"
 }

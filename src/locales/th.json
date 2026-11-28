@@ -323,5 +323,13 @@
   "ctrl_music_add_to_playlist": "เพิ่มในเพลย์ลิสต์",
   "ctrl_music_send_playlist": "ส่งเพลย์ลิสต์ไปโอเวอร์เลย์",
   "ctrl_music_clear_playlist": "ล้างเพลย์ลิสต์",
-  "err_music_playlist_empty": "เพลย์ลิสต์ว่างเปล่า"
+  "err_music_playlist_empty": "เพลย์ลิสต์ว่างเปล่า",
+  "dash_chart_title": "จำนวนรายการโดเนทรายวัน",
+  "dash_chart_subtitle": "จำนวนรายการโดเนทต่อวัน ({tz})",
+  "dash_chart_empty": "ยังไม่มีข้อมูลรายการสำหรับแสดงกราฟ",
+  "dash_chart_tx_unit": "{count} รายการ",
+  "dash_export_from": "ตั้งแต่",
+  "dash_export_to": "ถึง",
+  "dash_export_btn": "ส่งออก CSV",
+  "dash_export_no_data": "ยังไม่มีข้อมูลสำหรับส่งออก"
 }

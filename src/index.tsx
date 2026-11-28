@@ -2,10 +2,10 @@ import { Hono } from 'hono'
 import { csrf } from 'hono/csrf'
 import { secureHeaders } from 'hono/secure-headers'
 import { authRoute, getEnvAllowedDiscordIds, getTikTokWebhookKey, manageRoute, requirePermission } from './modules/auth'
-import { getConfig, type Bindings } from './modules/config'
+import { getConfig, resolveTimezone, type Bindings } from './modules/config'
 import { resolveLocale, t, type Locale } from './i18n'
 import { getDb } from './db/client'
-import { getAdmin, getLeaderboard, getSubathonState, listDiscordWhitelist, listDonations } from './modules/db'
+import { aggregateDailyDonations, getAdmin, getLeaderboard, getSubathonState, listAllNonTestDonations, listDiscordWhitelist } from './modules/db'
 import { donateRoute } from './modules/donate'
 import { eventsRoute, getOverlayStatus, isOverlayOnline, resolveDonateEnabled, resolveFilterConfig, resolveHeaderConfig, resolveThemeConfig, resolveTtsConfig, resolveTtsEnabled, updateFilterConfig, updateTtsConfig } from './modules/events'
 import { DEFAULT_BLOCKED_WORDS } from './modules/filter'
@@ -51,8 +51,9 @@ app.use(
   })
 )
 app.use('*', async (c, next) => {
-  // ponytail: per-request locale, theme & web title from DB for SSR pages
+  // ponytail: per-request locale, timezone, theme & web title from DB for SSR pages
   c.set('lang', resolveLocale(c.req.query(), c.req.header('cookie'), c.req.header('accept-language'), c.env?.DEFAULT_LANG))
+  c.set('timezone' as any, resolveTimezone(c.env))
   if (c.req.method === 'GET' && !c.req.path.startsWith('/api/')) {
     const [theme, header] = await Promise.all([resolveThemeConfig(c.env), resolveHeaderConfig(c.env)])
     c.set('themeFlavor', theme.flavor)
@@ -67,6 +68,7 @@ app.use('*', async (c, next) => {
   if (
     c.req.path === '/api/manage/login' ||
     c.req.path === '/api/manage/setup' ||
+    c.req.path === '/api/donate/session' ||
     c.req.path.startsWith('/api/tiktok/')
   ) {
     return next()
@@ -104,13 +106,14 @@ app.get('/api/tts', requirePermission('config', 'controls'), async (c) => {
 
 app.get('/', async (c) => {
   const [donateEnabled, header] = await Promise.all([resolveDonateEnabled(c.env), resolveHeaderConfig(c.env)])
+  const rawSid = (c.req.query('sid') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
   return c.render(
     <HomePage
       config={getConfig(c.env)}
       overlayOnline={isOverlayOnline()}
       donateEnabled={donateEnabled}
       header={header}
-      mobileSid={c.req.query('sid') || ''}
+      mobileSid={rawSid.length >= 16 ? rawSid : ''}
       lang={c.get('lang') as Locale}
     />
   )
@@ -121,13 +124,28 @@ app.get('/login', async (c) => {
   return c.render(<LoginPage error={c.req.query('error') || undefined} configured={configured} lang={c.get('lang') as Locale} />)
 })
 app.get('/dashboard', requirePermission('dashboard'), async (c) => {
-  const [items] = await Promise.all([
-    listDonations(getDb(c.env)),
+  const tz = resolveTimezone(c.env)
+  const [allDonations] = await Promise.all([
+    listAllNonTestDonations(getDb(c.env)),
     resolveTtsConfig(c.env),
     resolveFilterConfig(c.env),
     resolveDonateEnabled(c.env)
   ])
-  return c.render(<DashboardPage items={items} overlayStatus={getOverlayStatus()} lang={c.get('lang') as Locale} />)
+  const dailyCounts = aggregateDailyDonations(allDonations, tz)
+  const totalStats = {
+    count: allDonations.length,
+    totalAmount: allDonations.reduce((s, d) => s + d.amount, 0)
+  }
+  return c.render(
+    <DashboardPage
+      items={allDonations.slice(0, 100)}
+      dailyCounts={dailyCounts}
+      totalStats={totalStats}
+      timezone={tz}
+      overlayStatus={getOverlayStatus()}
+      lang={c.get('lang') as Locale}
+    />
+  )
 })
 app.get('/dashboard/config', requirePermission('config'), async (c) => {
   await Promise.all([
