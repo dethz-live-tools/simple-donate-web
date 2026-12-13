@@ -1,8 +1,4 @@
 {
-  "formats": [
-    "agents"
-  ],
-  "installedRules": [
-    "rules/kizuna-inc/kz-rule:99521e5/rules/use-bun.md"
-  ]
+  "formats": ["agents"],
+  "installedRules": ["rules/kizuna-inc/kz-rule:99521e5/rules/use-bun.md"]
 }

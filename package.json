@@ -2,24 +2,29 @@
   "name": "donate-tanstack",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.4.4",
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "imports": {
     "#/*": "./src/*"
   },
   "scripts": {
-    "dev": "dotenv -e .env.local -- sh -c &#34;NODE_OPTIONS=&#39;--import ./instrument.server.mjs&#39; vite dev --port 3000&#34;",
+    "dev": "vite dev --port 3000",
     "generate-routes": "vite build",
-    "build": "vite build &amp;&amp; cp instrument.server.mjs .output/server",
+    "build": "vite build",
     "preview": "vite preview",
+    "test": "bun test",
     "lint": "eslint",
     "format": "prettier --write . && eslint --fix",
     "check": "prettier --check .",
-    "deploy": "bun run build && wrangler deploy",
+    "deploy": "vite build && wrangler deploy",
+    "cf-typegen": "wrangler types",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push",
-    "db:pull": "drizzle-kit pull",
-    "db:studio": "drizzle-kit studio",
-    "start": "node --import ./.output/server/instrument.server.mjs .output/server/index.mjs"
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "db:schema:local": "wrangler d1 execute DB --local --file=schema.sql",
+    "db:schema:remote": "wrangler d1 execute DB --remote --file=schema.sql"
   },
   "dependencies": {
     "@sentry/tanstackstart-react": "^10.67.0",
@@ -32,7 +37,8 @@
     "dotenv-cli": "^11.0.0",
     "drizzle-kit": "^0.31.9",
     "drizzle-orm": "^0.45.1",
-    "pg": "^8.16.3",
+    "promptparse": "^1.7.1",
+    "qrcode-generator": "^1.4.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tailwindcss": "^4.1.18",
@@ -43,7 +49,7 @@
     "@tanstack/devtools-vite": "0.8.7",
     "@tanstack/eslint-config": "0.5.0",
     "@types/node": "^22.10.2",
-    "@types/pg": "^8.15.6",
+    "@types/qrcode-generator": "^0.0.16",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.1",

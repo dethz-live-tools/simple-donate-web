@@ -1,7 +1,30 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "tanstack-start-app",
-  "compatibility_date": "2025-09-02",
+  "name": "donate-tanstack",
+  "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "@tanstack/react-start/server-entry"
+  "main": "./src/server.ts",
+  "observability": {
+    "enabled": true,
+  },
+  "keep_vars": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "donate-tanstack-db",
+      "migrations_dir": "drizzle",
+    },
+  ],
+  // Optional public environment variables (or configure in Cloudflare Dashboard):
+  // "vars": {
+  //   "TIMEZONE": "Asia/Bangkok",
+  //   "TTS_ENABLED": "true"
+  // },
+  // Optional custom domain route:
+  // "routes": [
+  //   {
+  //     "pattern": "donate.example.com",
+  //     "custom_domain": true
+  //   }
+  // ]
 }

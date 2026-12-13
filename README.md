@@ -32,7 +32,6 @@ If you prefer not to use Tailwind CSS:
 
 ## Linting & Formatting
 
-
 This project uses [eslint](https://eslint.org/) and [prettier](https://prettier.io/) for linting and formatting. Eslint is configured using [tanstack/eslint-config](https://tanstack.com/config/latest/docs/eslint). The following scripts are available:
 
 ```bash
@@ -41,20 +40,33 @@ bun --bun run format
 bun --bun run check
 ```
 
+## Deploy to Cloudflare Workers (Workers Builds)
 
-## Deploy to Cloudflare Workers
+This project uses `@cloudflare/vite-plugin` (in `vite.config.ts`) and `wrangler.jsonc` with `main: "./src/server.ts"`.
 
-This project uses the Cloudflare Vite plugin (configured in `vite.config.ts`) and `wrangler.jsonc`:
+### Cloudflare Workers Builds (Git Integration)
 
-1. Install Wrangler: `npm install -g wrangler`
-2. Authenticate: `wrangler login`
-3. Deploy: `npx wrangler deploy`
+- **Build command**: `bun run build`
+- **Deploy command**: `bunx wrangler deploy` (or `npx wrangler deploy`)
+- **Build variables** (optional):
+  - `BUN_VERSION`: `1.4.4` (auto-detected from `packageManager` in `package.json`)
+  - If CI lockfile auto-install mismatches `bun.lock`, set `SKIP_DEPENDENCY_INSTALL=true` and use build command `bun install --frozen-lockfile && bun run build`.
 
-For production env vars, run `wrangler secret put MY_VAR` for each secret listed in `.env.example`. Public (non-secret) vars go in `wrangler.jsonc` under `vars`.
+### Local CLI Deploy
 
-KV, D1, R2, and Durable Object bindings are configured in `wrangler.jsonc` — see https://developers.cloudflare.com/workers/wrangler/configuration/.
+1. Authenticate: `bunx wrangler login`
+2. Build & deploy: `bun run deploy`
 
+### Database Binding (Cloudflare D1) & Secrets
 
+This app uses Cloudflare D1 (`DB` binding configured in `wrangler.jsonc`):
+
+- **Create D1 database** (if not auto-provisioned): `bunx wrangler d1 create donate-tanstack-db`
+- **Apply schema locally**: `bun run db:schema:local`
+- **Apply schema remotely**: `bun run db:schema:remote`
+- **Generate Drizzle migrations**: `bun run db:generate` (then `bun run db:migrate:local` / `bun run db:migrate:remote`)
+
+Set secrets from `.env.example` (e.g. `SESSION_SECRET`, `SLIP2SURE_API_KEY`, `DISCORD_CLIENT_SECRET`, `TURNSTILE_SECRET_KEY`) via `bunx wrangler secret put <KEY>` or Workers Dashboard Variables & Secrets. `keep_vars: true` is enabled in `wrangler.jsonc` so deploys preserve Dashboard plain-text vars.
 
 ## Routing
 
@@ -73,7 +85,7 @@ Now that you have two routes you can use a `Link` component to navigate between 
 To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
 
 ```tsx
-import { Link } from "@tanstack/react-router";
+import { Link } from '@tanstack/react-router'
 ```
 
 Then anywhere in your JSX you can use it like so:
@@ -141,11 +153,11 @@ const getServerTime = createServerFn({
 // Use in a component
 function MyComponent() {
   const [time, setTime] = useState('')
-  
+
   useEffect(() => {
     getServerTime().then(setTime)
   }, [])
-  
+
   return <div>Server time: {time}</div>
 }
 ```
@@ -197,8 +209,6 @@ function PeopleComponent() {
 ```
 
 Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
-
-
 
 # Learn More
 

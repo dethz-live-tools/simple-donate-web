@@ -1,6 +1,6 @@
 ---
 description: Instrument server functions and error collection with Sentry.
-globs: "*.ts, *.tsx"
+globs: '*.ts, *.tsx'
 alwaysApply: false
 ---
 
