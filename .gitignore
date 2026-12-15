@@ -18,3 +18,4 @@ dist-ssr
 __unconfig*
 todos.json
 review_log
+cloudflare.vars.json

@@ -1,0 +1,12 @@
+{
+  "ACCOUNT_NAME": "นายสมชาย ใจดี",
+  "BANK_NAME": "KBANK",
+  "BANK_ACCOUNT": "123-4-56789-0",
+  "PROMPTPAY_ID": "0812345678",
+  "TRUEWALLET_ID": "0812345678",
+  "TURNSTILE_SITE_KEY": "0x4AAAAAAFsDEJrv5csefss-",
+  "TTS_ENABLED": "true",
+  "DISCORD_CLIENT_ID": "your_discord_client_id",
+  "DISCORD_ALLOWED_USER_IDS": "123456789012345678",
+  "TIMEZONE": "Asia/Bangkok"
+}

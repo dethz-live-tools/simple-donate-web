@@ -1,4 +1,13 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { bindings, defineConfig } from 'cf/config'
+
+const varsPath = new URL('./cloudflare.vars.json', import.meta.url)
+const rawVars: Record<string, string> = existsSync(varsPath)
+  ? JSON.parse(readFileSync(varsPath, 'utf8'))
+  : {}
+const textVars = Object.fromEntries(
+  Object.entries(rawVars).map(([k, v]) => [k, bindings.text(v)]),
+)
 
 export default defineConfig({
   worker: {
@@ -13,9 +22,7 @@ export default defineConfig({
       DB: bindings.d1({
         name: 'donate-tanstack-db',
       }),
-      // Optional public environment variables (or configure in Cloudflare Dashboard):
-      // TIMEZONE: bindings.text('Asia/Bangkok'),
-      // TTS_ENABLED: bindings.text('true'),
+      ...textVars,
     },
     // Optional custom domain:
     // domains: ['donate.example.com'],
