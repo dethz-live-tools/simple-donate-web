@@ -256,7 +256,10 @@ export async function setFilterConfig(
     enabled:
       typeof config.enabled === 'boolean' ? config.enabled : current.enabled,
     words: typeof config.words === 'string' ? config.words : current.words,
-    action: config.action === 'mute' ? 'mute' : 'censor',
+    action:
+      config.action === 'mute' || config.action === 'censor'
+        ? config.action
+        : current.action,
   }
   await db
     .update(admins)
@@ -485,6 +488,48 @@ export async function setHeaderConfig(
     .where(eq(admins.id, 1))
     .returning({ id: admins.id })
   return updated
+}
+
+export type AdminOverlaySettings = {
+  donateEnabled: boolean
+  theme: ThemeSettings
+  header: HeaderSettings
+  tts: TtsSettings
+  filter: FilterSettings
+}
+
+export async function getAdminOverlaySettings(
+  db: AppDatabase,
+  fallbackTtsEnabled = true,
+): Promise<AdminOverlaySettings> {
+  await ensureSchema(db)
+  const rows = await db.select().from(admins).where(eq(admins.id, 1)).limit(1)
+  const row = rows.length > 0 ? rows[0] : undefined
+  const f = row ? str(row.themeFlavor) : ''
+  const a = row ? str(row.themeAccent) : ''
+  return {
+    donateEnabled: row ? bool(row.donateEnabled, false) : false,
+    theme: {
+      flavor: isCatppuccinFlavor(f) ? f : 'macchiato',
+      accent: isCatppuccinAccent(a) ? a : 'blue',
+    },
+    header: {
+      siteTitle: row ? str(row.siteTitle) : '',
+      headerTitle: row ? str(row.headerTitle) : '',
+      headerSubtitle: row ? str(row.headerSubtitle) : '',
+    },
+    tts: {
+      enabled: row ? bool(row.ttsEnabled, fallbackTtsEnabled) : fallbackTtsEnabled,
+      voice: (row ? str(row.ttsVoice) : '') || 'th-TH-NiwatNeural',
+      rate: (row ? str(row.ttsRate) : '') || '+0%',
+      pitch: (row ? str(row.ttsPitch) : '') || '+0Hz',
+    },
+    filter: {
+      enabled: row ? bool(row.filterEnabled, true) : true,
+      words: row ? str(row.filterWords) : '',
+      action: row?.filterAction === 'mute' ? 'mute' : 'censor',
+    },
+  }
 }
 
 export async function getDonateEnabled(

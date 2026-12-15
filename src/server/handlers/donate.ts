@@ -303,10 +303,10 @@ export async function handleDonatePost(
       },
     ).catch(() => null)
     const outcome = verifyRes
-      ? ((await verifyRes.json().catch(() => ({ success: false }))) as {
-          success: boolean
-          'error-codes'?: string[]
-        })
+      ? await readJson<{ success: boolean; 'error-codes'?: string[] }>(
+          verifyRes,
+          { success: false },
+        )
       : { success: false }
     if (!outcome.success) {
       return json(

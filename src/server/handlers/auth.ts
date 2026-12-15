@@ -772,7 +772,10 @@ export async function handleManageFilterPut(
   const nextEnabled =
     typeof body.enabled === 'boolean' ? body.enabled : current.enabled
   const words = typeof body.words === 'string' ? body.words : current.words
-  const action = body.action === 'mute' ? 'mute' : 'censor'
+  const action =
+    body.action === 'mute' || body.action === 'censor'
+      ? body.action
+      : current.action
   const updated = await updateFilterConfig(runtimeEnv, {
     enabled: nextEnabled,
     words,

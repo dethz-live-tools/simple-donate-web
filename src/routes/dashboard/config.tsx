@@ -132,13 +132,15 @@ function ConfigPage() {
   }
 
   const handleToggleDonate = async () => {
-    const res = await fetch('/api/manage/donate', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    })
-    const d = await readJson(res)
-    if (d.overlayStatus) setOverlayStatus(d.overlayStatus)
+    try {
+      const res = await fetch('/api/manage/donate', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const d = await readJson(res)
+      if (res.ok && d.ok && d.overlayStatus) setOverlayStatus(d.overlayStatus)
+    } catch {}
   }
 
   const handleToggleTts = async () => {

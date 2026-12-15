@@ -1,10 +1,38 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { bindings, defineConfig } from 'cf/config'
 
+const PUBLIC_VAR_KEYS = [
+  'ACCOUNT_NAME',
+  'BANK_NAME',
+  'BANK_ACCOUNT',
+  'PROMPTPAY_ID',
+  'TRUEWALLET_ID',
+  'TURNSTILE_SITE_KEY',
+  'TTS_ENABLED',
+  'DISCORD_CLIENT_ID',
+  'DISCORD_ALLOWED_USER_IDS',
+  'DISCORD_REDIRECT_URI',
+  'TIMEZONE',
+  'DEFAULT_LANG',
+  'SESSION_TIMEOUT',
+  'REFRESH_TOKEN_TIMEOUT',
+] as const
+
 const varsPath = new URL('./cloudflare.vars.json', import.meta.url)
-const rawVars: Record<string, string> = existsSync(varsPath)
+const fileVars: Record<string, unknown> = existsSync(varsPath)
   ? JSON.parse(readFileSync(varsPath, 'utf8'))
   : {}
+
+const rawVars: Record<string, string> = {}
+for (const [k, v] of Object.entries(fileVars)) {
+  if (typeof v === 'string') rawVars[k] = v
+}
+for (const key of PUBLIC_VAR_KEYS) {
+  if (key in rawVars) continue
+  const envVal = process.env[key] ?? process.env[`VITE_${key}`]
+  if (typeof envVal === 'string') rawVars[key] = envVal
+}
+
 const textVars = Object.fromEntries(
   Object.entries(rawVars).map(([k, v]) => [k, bindings.text(v)]),
 )

@@ -5,6 +5,7 @@ import { getConfig } from '../core/config'
 import type { Bindings } from '../core/config'
 import {
   applySubathonCommand,
+  getAdminOverlaySettings,
   getDonateEnabled,
   getFilterConfig,
   getHeaderConfig,
@@ -96,76 +97,7 @@ const ALLOWED_CONTROL_ACTIONS = new Set([
   'alert',
   'bg',
   'theme',
-  'music',
 ])
-
-function sanitizeSongUrl(raw: unknown): string {
-  const s = String(raw ?? '')
-    .trim()
-    .slice(0, 512)
-  if (!s) return ''
-  if (s.startsWith('/') && !s.startsWith('//')) return s
-  try {
-    const u = new URL(s)
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : ''
-  } catch {
-    return ''
-  }
-}
-
-function normalizeSongItem(
-  raw: unknown,
-): { src: string; title: string; artist: string } | null {
-  const obj =
-    typeof raw === 'string'
-      ? { src: raw }
-      : (raw as Record<string, unknown> | null)
-  if (!obj || typeof obj !== 'object') return null
-  const src = sanitizeSongUrl(obj.src)
-  if (!src) return null
-  return {
-    src,
-    title:
-      String(obj.title ?? 'Unknown')
-        // eslint-disable-next-line no-control-regex
-        .replace(/[\u0000-\u001F\u007F]/g, '')
-        .trim()
-        .slice(0, 120) || 'Unknown',
-    artist:
-      String(obj.artist ?? 'Unknown')
-        // eslint-disable-next-line no-control-regex
-        .replace(/[\u0000-\u001F\u007F]/g, '')
-        .trim()
-        .slice(0, 120) || 'Unknown',
-  }
-}
-
-export function sanitizeMusicCommand(
-  body: Record<string, unknown>,
-): OverlayCommand {
-  const out: OverlayCommand = { action: 'music', timestamp: Date.now() }
-  if (typeof body.play === 'boolean' || body.play === 'toggle')
-    out.play = body.play
-  if (typeof body.mute === 'boolean' || body.mute === 'toggle')
-    out.mute = body.mute
-  if (typeof body.volume === 'number' && Number.isFinite(body.volume)) {
-    out.volume = Math.max(0, Math.min(1, body.volume))
-  }
-  if (typeof body.next === 'boolean') out.next = body.next
-  if (typeof body.prev === 'boolean') out.prev = body.prev
-  if (typeof body.autoPlay === 'boolean') out.autoPlay = body.autoPlay
-  if (typeof body.transparent === 'boolean') out.transparent = body.transparent
-  const song = normalizeSongItem(body.song)
-  if (song) out.song = song
-  if (Array.isArray(body.playlist)) {
-    const clean = body.playlist
-      .slice(0, 50)
-      .map(normalizeSongItem)
-      .filter(Boolean)
-    if (clean.length > 0) out.playlist = clean
-  }
-  return out
-}
 
 export async function resolveHeaderConfig(
   env?: Bindings,
@@ -298,6 +230,21 @@ export async function resolveFilterConfig(
   return val
 }
 
+async function refreshOverlaySettings(env?: Bindings): Promise<void> {
+  try {
+    const cfg = getConfig(env)
+    const settings = await getAdminOverlaySettings(
+      getDb(env),
+      runtimeTtsConfig?.enabled ?? cfg.ttsEnabled,
+    )
+    runtimeDonateEnabled = settings.donateEnabled
+    runtimeThemeConfig = settings.theme
+    runtimeHeaderConfig = settings.header
+    runtimeTtsConfig = settings.tts
+    runtimeFilterConfig = settings.filter
+  } catch {}
+}
+
 export async function updateFilterConfig(
   env: Bindings | undefined,
   update: Partial<FilterSettings>,
@@ -394,12 +341,7 @@ export async function handleEventsSse(
   if (listeners.size >= MAX_SSE_CLIENTS) {
     return json({ ok: false, error: 'TOO_MANY_STREAMS' }, 503)
   }
-  await Promise.all([
-    resolveTtsEnabled(runtimeEnv),
-    resolveDonateEnabled(runtimeEnv),
-    resolveThemeConfig(runtimeEnv),
-    resolveHeaderConfig(runtimeEnv),
-  ])
+  await refreshOverlaySettings(runtimeEnv)
   const isAdmin = await isValidSession(request, runtimeEnv)
   const url = new URL(request.url)
   const client =
@@ -545,12 +487,7 @@ export async function handleEventsPoll(
   env?: Bindings,
 ): Promise<Response> {
   const runtimeEnv = env ?? getRuntimeEnv()
-  await Promise.all([
-    resolveTtsEnabled(runtimeEnv),
-    resolveDonateEnabled(runtimeEnv),
-    resolveThemeConfig(runtimeEnv),
-    resolveHeaderConfig(runtimeEnv),
-  ])
+  await refreshOverlaySettings(runtimeEnv)
   const isAdmin = await isValidSession(request, runtimeEnv)
   const url = new URL(request.url)
   if (url.searchParams.get('client') === 'overlay') {
@@ -572,12 +509,7 @@ export async function handleEventsPoll(
 
 export async function handleEventsStatus(env?: Bindings): Promise<Response> {
   const runtimeEnv = env ?? getRuntimeEnv()
-  await Promise.all([
-    resolveTtsEnabled(runtimeEnv),
-    resolveDonateEnabled(runtimeEnv),
-    resolveThemeConfig(runtimeEnv),
-    resolveHeaderConfig(runtimeEnv),
-  ])
+  await refreshOverlaySettings(runtimeEnv)
   return json({ ok: true, ...getOverlayStatus() })
 }
 
@@ -670,11 +602,6 @@ export async function handleEventsControl(
       },
       status: getOverlayStatus(),
     })
-  }
-  if (action === 'music') {
-    const payload = sanitizeMusicCommand(body)
-    broadcastControl(payload)
-    return json({ ok: true, command: payload, status: getOverlayStatus() })
   }
   let subathonState: SubathonState | undefined
   if (

@@ -21,7 +21,6 @@ import { Route as ControlIndexRouteImport } from './routes/control/index'
 import { Route as ControlAlertRouteImport } from './routes/control/alert'
 import { Route as ControlCountdownRouteImport } from './routes/control/countdown'
 import { Route as ControlLeaderboardRouteImport } from './routes/control/leaderboard'
-import { Route as ControlMusicRouteImport } from './routes/control/music'
 import { Route as ControlSubathonRouteImport } from './routes/control/subathon'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardAccessRouteImport } from './routes/dashboard/access'
@@ -31,7 +30,6 @@ import { Route as OverlayIndexRouteImport } from './routes/overlay/index'
 import { Route as OverlayAlertRouteImport } from './routes/overlay/alert'
 import { Route as OverlayCountdownRouteImport } from './routes/overlay/countdown'
 import { Route as OverlayLeaderboardRouteImport } from './routes/overlay/leaderboard'
-import { Route as OverlayMusicRouteImport } from './routes/overlay/music'
 import { Route as OverlaySubathonRouteImport } from './routes/overlay/subathon'
 import { Route as OverlaySubmatronRouteImport } from './routes/overlay/submatron'
 import { Route as ApiDonateIndexRouteImport } from './routes/api/donate/index'
@@ -67,7 +65,6 @@ import { Route as OverlayControlIndexRouteImport } from './routes/overlay/contro
 import { Route as OverlayControlAlertRouteImport } from './routes/overlay/control/alert'
 import { Route as OverlayControlCountdownRouteImport } from './routes/overlay/control/countdown'
 import { Route as OverlayControlLeaderboardRouteImport } from './routes/overlay/control/leaderboard'
-import { Route as OverlayControlMusicRouteImport } from './routes/overlay/control/music'
 import { Route as OverlayControlSubathonRouteImport } from './routes/overlay/control/subathon'
 import { Route as ApiDonateSessionIndexRouteImport } from './routes/api/donate/session/index'
 import { Route as ApiDonateSessionSlipRouteImport } from './routes/api/donate/session/slip'
@@ -143,11 +140,6 @@ const ControlLeaderboardRoute = ControlLeaderboardRouteImport.update({
   path: '/control/leaderboard',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ControlMusicRoute = ControlMusicRouteImport.update({
-  id: '/control/music',
-  path: '/control/music',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ControlSubathonRoute = ControlSubathonRouteImport.update({
   id: '/control/subathon',
   path: '/control/subathon',
@@ -191,11 +183,6 @@ const OverlayCountdownRoute = OverlayCountdownRouteImport.update({
 const OverlayLeaderboardRoute = OverlayLeaderboardRouteImport.update({
   id: '/overlay/leaderboard',
   path: '/overlay/leaderboard',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OverlayMusicRoute = OverlayMusicRouteImport.update({
-  id: '/overlay/music',
-  path: '/overlay/music',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OverlaySubathonRoute = OverlaySubathonRouteImport.update({
@@ -374,11 +361,6 @@ const OverlayControlLeaderboardRoute =
     path: '/overlay/control/leaderboard',
     getParentRoute: () => rootRouteImport,
   } as any)
-const OverlayControlMusicRoute = OverlayControlMusicRouteImport.update({
-  id: '/overlay/control/music',
-  path: '/overlay/control/music',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const OverlayControlSubathonRoute = OverlayControlSubathonRouteImport.update({
   id: '/overlay/control/subathon',
   path: '/overlay/control/subathon',
@@ -463,14 +445,12 @@ export interface FileRoutesByFullPath {
   '/control/alert': typeof ControlAlertRoute
   '/control/countdown': typeof ControlCountdownRoute
   '/control/leaderboard': typeof ControlLeaderboardRoute
-  '/control/music': typeof ControlMusicRoute
   '/control/subathon': typeof ControlSubathonRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dashboard/config': typeof DashboardConfigRoute
   '/overlay/alert': typeof OverlayAlertRoute
   '/overlay/countdown': typeof OverlayCountdownRoute
   '/overlay/leaderboard': typeof OverlayLeaderboardRoute
-  '/overlay/music': typeof OverlayMusicRoute
   '/overlay/subathon': typeof OverlaySubathonRoute
   '/overlay/submatron': typeof OverlaySubmatronRoute
   '/control/': typeof ControlIndexRoute
@@ -505,7 +485,6 @@ export interface FileRoutesByFullPath {
   '/overlay/control/alert': typeof OverlayControlAlertRoute
   '/overlay/control/countdown': typeof OverlayControlCountdownRoute
   '/overlay/control/leaderboard': typeof OverlayControlLeaderboardRoute
-  '/overlay/control/music': typeof OverlayControlMusicRoute
   '/overlay/control/subathon': typeof OverlayControlSubathonRoute
   '/api/donate/': typeof ApiDonateIndexRoute
   '/api/events/': typeof ApiEventsIndexRoute
@@ -538,14 +517,12 @@ export interface FileRoutesByTo {
   '/control/alert': typeof ControlAlertRoute
   '/control/countdown': typeof ControlCountdownRoute
   '/control/leaderboard': typeof ControlLeaderboardRoute
-  '/control/music': typeof ControlMusicRoute
   '/control/subathon': typeof ControlSubathonRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dashboard/config': typeof DashboardConfigRoute
   '/overlay/alert': typeof OverlayAlertRoute
   '/overlay/countdown': typeof OverlayCountdownRoute
   '/overlay/leaderboard': typeof OverlayLeaderboardRoute
-  '/overlay/music': typeof OverlayMusicRoute
   '/overlay/subathon': typeof OverlaySubathonRoute
   '/overlay/submatron': typeof OverlaySubmatronRoute
   '/control': typeof ControlIndexRoute
@@ -580,7 +557,6 @@ export interface FileRoutesByTo {
   '/overlay/control/alert': typeof OverlayControlAlertRoute
   '/overlay/control/countdown': typeof OverlayControlCountdownRoute
   '/overlay/control/leaderboard': typeof OverlayControlLeaderboardRoute
-  '/overlay/control/music': typeof OverlayControlMusicRoute
   '/overlay/control/subathon': typeof OverlayControlSubathonRoute
   '/api/donate': typeof ApiDonateIndexRoute
   '/api/events': typeof ApiEventsIndexRoute
@@ -614,14 +590,12 @@ export interface FileRoutesById {
   '/control/alert': typeof ControlAlertRoute
   '/control/countdown': typeof ControlCountdownRoute
   '/control/leaderboard': typeof ControlLeaderboardRoute
-  '/control/music': typeof ControlMusicRoute
   '/control/subathon': typeof ControlSubathonRoute
   '/dashboard/access': typeof DashboardAccessRoute
   '/dashboard/config': typeof DashboardConfigRoute
   '/overlay/alert': typeof OverlayAlertRoute
   '/overlay/countdown': typeof OverlayCountdownRoute
   '/overlay/leaderboard': typeof OverlayLeaderboardRoute
-  '/overlay/music': typeof OverlayMusicRoute
   '/overlay/subathon': typeof OverlaySubathonRoute
   '/overlay/submatron': typeof OverlaySubmatronRoute
   '/control/': typeof ControlIndexRoute
@@ -656,7 +630,6 @@ export interface FileRoutesById {
   '/overlay/control/alert': typeof OverlayControlAlertRoute
   '/overlay/control/countdown': typeof OverlayControlCountdownRoute
   '/overlay/control/leaderboard': typeof OverlayControlLeaderboardRoute
-  '/overlay/control/music': typeof OverlayControlMusicRoute
   '/overlay/control/subathon': typeof OverlayControlSubathonRoute
   '/api/donate/': typeof ApiDonateIndexRoute
   '/api/events/': typeof ApiEventsIndexRoute
@@ -691,14 +664,12 @@ export interface FileRouteTypes {
     | '/control/alert'
     | '/control/countdown'
     | '/control/leaderboard'
-    | '/control/music'
     | '/control/subathon'
     | '/dashboard/access'
     | '/dashboard/config'
     | '/overlay/alert'
     | '/overlay/countdown'
     | '/overlay/leaderboard'
-    | '/overlay/music'
     | '/overlay/subathon'
     | '/overlay/submatron'
     | '/control/'
@@ -733,7 +704,6 @@ export interface FileRouteTypes {
     | '/overlay/control/alert'
     | '/overlay/control/countdown'
     | '/overlay/control/leaderboard'
-    | '/overlay/control/music'
     | '/overlay/control/subathon'
     | '/api/donate/'
     | '/api/events/'
@@ -766,14 +736,12 @@ export interface FileRouteTypes {
     | '/control/alert'
     | '/control/countdown'
     | '/control/leaderboard'
-    | '/control/music'
     | '/control/subathon'
     | '/dashboard/access'
     | '/dashboard/config'
     | '/overlay/alert'
     | '/overlay/countdown'
     | '/overlay/leaderboard'
-    | '/overlay/music'
     | '/overlay/subathon'
     | '/overlay/submatron'
     | '/control'
@@ -808,7 +776,6 @@ export interface FileRouteTypes {
     | '/overlay/control/alert'
     | '/overlay/control/countdown'
     | '/overlay/control/leaderboard'
-    | '/overlay/control/music'
     | '/overlay/control/subathon'
     | '/api/donate'
     | '/api/events'
@@ -841,14 +808,12 @@ export interface FileRouteTypes {
     | '/control/alert'
     | '/control/countdown'
     | '/control/leaderboard'
-    | '/control/music'
     | '/control/subathon'
     | '/dashboard/access'
     | '/dashboard/config'
     | '/overlay/alert'
     | '/overlay/countdown'
     | '/overlay/leaderboard'
-    | '/overlay/music'
     | '/overlay/subathon'
     | '/overlay/submatron'
     | '/control/'
@@ -883,7 +848,6 @@ export interface FileRouteTypes {
     | '/overlay/control/alert'
     | '/overlay/control/countdown'
     | '/overlay/control/leaderboard'
-    | '/overlay/control/music'
     | '/overlay/control/subathon'
     | '/api/donate/'
     | '/api/events/'
@@ -917,14 +881,12 @@ export interface RootRouteChildren {
   ControlAlertRoute: typeof ControlAlertRoute
   ControlCountdownRoute: typeof ControlCountdownRoute
   ControlLeaderboardRoute: typeof ControlLeaderboardRoute
-  ControlMusicRoute: typeof ControlMusicRoute
   ControlSubathonRoute: typeof ControlSubathonRoute
   DashboardAccessRoute: typeof DashboardAccessRoute
   DashboardConfigRoute: typeof DashboardConfigRoute
   OverlayAlertRoute: typeof OverlayAlertRoute
   OverlayCountdownRoute: typeof OverlayCountdownRoute
   OverlayLeaderboardRoute: typeof OverlayLeaderboardRoute
-  OverlayMusicRoute: typeof OverlayMusicRoute
   OverlaySubathonRoute: typeof OverlaySubathonRoute
   OverlaySubmatronRoute: typeof OverlaySubmatronRoute
   ControlIndexRoute: typeof ControlIndexRoute
@@ -959,7 +921,6 @@ export interface RootRouteChildren {
   OverlayControlAlertRoute: typeof OverlayControlAlertRoute
   OverlayControlCountdownRoute: typeof OverlayControlCountdownRoute
   OverlayControlLeaderboardRoute: typeof OverlayControlLeaderboardRoute
-  OverlayControlMusicRoute: typeof OverlayControlMusicRoute
   OverlayControlSubathonRoute: typeof OverlayControlSubathonRoute
   ApiDonateIndexRoute: typeof ApiDonateIndexRoute
   ApiEventsIndexRoute: typeof ApiEventsIndexRoute
@@ -1067,13 +1028,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ControlLeaderboardRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/control/music': {
-      id: '/control/music'
-      path: '/control/music'
-      fullPath: '/control/music'
-      preLoaderRoute: typeof ControlMusicRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/control/subathon': {
       id: '/control/subathon'
       path: '/control/subathon'
@@ -1135,13 +1089,6 @@ declare module '@tanstack/react-router' {
       path: '/overlay/leaderboard'
       fullPath: '/overlay/leaderboard'
       preLoaderRoute: typeof OverlayLeaderboardRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/overlay/music': {
-      id: '/overlay/music'
-      path: '/overlay/music'
-      fullPath: '/overlay/music'
-      preLoaderRoute: typeof OverlayMusicRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/overlay/subathon': {
@@ -1389,13 +1336,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OverlayControlLeaderboardRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/overlay/control/music': {
-      id: '/overlay/control/music'
-      path: '/overlay/control/music'
-      fullPath: '/overlay/control/music'
-      preLoaderRoute: typeof OverlayControlMusicRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/overlay/control/subathon': {
       id: '/overlay/control/subathon'
       path: '/overlay/control/subathon'
@@ -1509,14 +1449,12 @@ const rootRouteChildren: RootRouteChildren = {
   ControlAlertRoute: ControlAlertRoute,
   ControlCountdownRoute: ControlCountdownRoute,
   ControlLeaderboardRoute: ControlLeaderboardRoute,
-  ControlMusicRoute: ControlMusicRoute,
   ControlSubathonRoute: ControlSubathonRoute,
   DashboardAccessRoute: DashboardAccessRoute,
   DashboardConfigRoute: DashboardConfigRoute,
   OverlayAlertRoute: OverlayAlertRoute,
   OverlayCountdownRoute: OverlayCountdownRoute,
   OverlayLeaderboardRoute: OverlayLeaderboardRoute,
-  OverlayMusicRoute: OverlayMusicRoute,
   OverlaySubathonRoute: OverlaySubathonRoute,
   OverlaySubmatronRoute: OverlaySubmatronRoute,
   ControlIndexRoute: ControlIndexRoute,
@@ -1551,7 +1489,6 @@ const rootRouteChildren: RootRouteChildren = {
   OverlayControlAlertRoute: OverlayControlAlertRoute,
   OverlayControlCountdownRoute: OverlayControlCountdownRoute,
   OverlayControlLeaderboardRoute: OverlayControlLeaderboardRoute,
-  OverlayControlMusicRoute: OverlayControlMusicRoute,
   OverlayControlSubathonRoute: OverlayControlSubathonRoute,
   ApiDonateIndexRoute: ApiDonateIndexRoute,
   ApiEventsIndexRoute: ApiEventsIndexRoute,

@@ -12,7 +12,7 @@ import { getRootShellData } from '../server/loaders/pages'
 import appCss from '../styles.css?url'
 
 const OVERLAY_PATH_RE =
-  /^\/overlay(\/(alert|leaderboard|countdown|subathon|music))?\/?$/
+  /^\/overlay(\/(alert|leaderboard|countdown|subathon))?\/?$/
 
 export const Route = createRootRoute({
   loader: () => getRootShellData(),

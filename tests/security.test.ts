@@ -20,18 +20,22 @@ const {
   handleManageAuthConfig,
   handleManageAuthRefresh,
   handleManageDonatePut,
+  handleManageFilterPut,
   handleManageSetup,
 } = await import('../src/server/handlers/auth')
 const { handleDonatePost, handleDonateSessionPost } =
   await import('../src/server/handlers/donate')
-const { handleEventsControl, handleEventsHeartbeat, sanitizeMusicCommand } =
-  await import('../src/server/handlers/events')
+const {
+  handleEventsControl,
+  handleEventsHeartbeat,
+  handleEventsStatus,
+} = await import('../src/server/handlers/events')
+const { readJson } = await import('../src/lib/json')
 const { handleTikTokConfig, handleTikTokGiftWebhook } =
   await import('../src/server/handlers/tiktok')
 const { verifyCsrf, withSecurityHeaders } =
   await import('../src/server/core/http')
 const { filterWordContent } = await import('../src/server/services/filter')
-const { safeAudioUrl } = await import('../src/lib/audio-url')
 const { buildPromptPayPayload } = await import('../src/lib/promptpay')
 crypto.getRandomValues = origGetRandomValues
 
@@ -480,27 +484,7 @@ describe('security regression suite', () => {
     )
   })
 
-  test('sanitizes music control commands, audio URLs, Thai profanity filter, and PromptPay QR', async () => {
-    expect(safeAudioUrl('javascript:alert(1)')).toBe('')
-    expect(safeAudioUrl('data:text/html,hi')).toBe('')
-    expect(safeAudioUrl('/test.mp3')).toBe('/test.mp3')
-    expect(safeAudioUrl('https://example.com/ok.mp3')).toBe(
-      'https://example.com/ok.mp3',
-    )
-
-    const sanitized = sanitizeMusicCommand({
-      volume: 5,
-      song: { src: 'javascript:alert(1)', title: 'bad' },
-      playlist: [
-        { src: 'https://example.com/ok.mp3', title: 'ok', artist: 'art' },
-        { src: 'data:text/html,hi' },
-      ],
-    })
-    expect(sanitized.volume).toBe(1)
-    expect(sanitized.song).toBeUndefined()
-    expect(sanitized.playlist).toHaveLength(1)
-    expect(sanitized.playlist[0].src).toBe('https://example.com/ok.mp3')
-
+  test('rejects removed music control action, checks Thai profanity filter, and PromptPay QR', async () => {
     const ctrlRes = await handleEventsControl(
       new Request(`${ORIGIN}/api/events/control`, {
         method: 'POST',
@@ -510,18 +494,14 @@ describe('security regression suite', () => {
         },
         body: JSON.stringify({
           action: 'music',
-          volume: 5,
-          song: { src: 'javascript:alert(1)', title: 'bad' },
-          playlist: [
-            { src: 'https://example.com/ok.mp3', title: 'ok', artist: 'art' },
-          ],
+          play: true,
         }),
       }),
       env as any,
     )
-    expect(ctrlRes.status).toBe(200)
+    expect(ctrlRes.status).toBe(400)
     const ctrlBody = (await ctrlRes.json()) as any
-    expect(ctrlBody.command.volume).toBe(1)
+    expect(ctrlBody.error).toBe('INVALID_ACTION')
 
     const safeRes = filterWordContent('สวัสดี อีเมล ทดสอบ')
     expect(safeRes.hasProfanity).toBe(false)
@@ -618,5 +598,60 @@ describe('security regression suite', () => {
     expect(configuredRes.headers.get('location')).toStartWith(
       'https://discord.com/api/oauth2/authorize?',
     )
+  })
+
+  test('preserves filterAction when toggling filter enabled, rejects non-object JSON in readJson, and runs 1 admins query per status poll', async () => {
+    const saveMuteRes = await handleManageFilterPut(
+      new Request(`${ORIGIN}/api/manage/filter`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerBearer}`,
+        },
+        body: JSON.stringify({ enabled: true, action: 'mute', words: 'bad' }),
+      }),
+      env as any,
+    )
+    expect(saveMuteRes.status).toBe(200)
+    expect(((await saveMuteRes.json()) as any).action).toBe('mute')
+
+    const toggleOffRes = await handleManageFilterPut(
+      new Request(`${ORIGIN}/api/manage/filter`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerBearer}`,
+        },
+        body: JSON.stringify({ enabled: false }),
+      }),
+      env as any,
+    )
+    expect(toggleOffRes.status).toBe(200)
+    const toggleOffBody = (await toggleOffRes.json()) as any
+    expect(toggleOffBody.enabled).toBe(false)
+    expect(toggleOffBody.action).toBe('mute')
+
+    expect(await readJson(new Response('"str"'))).toEqual({})
+    expect(await readJson(new Response('123'))).toEqual({})
+    expect(await readJson(new Response('[]'))).toEqual({})
+    expect(await readJson(new Response('null'), null)).toBeNull()
+    expect(await readJson(new Response('{"ok":true}'))).toEqual({ ok: true })
+
+    let prepareCalls = 0
+    const countedDb: D1Like = {
+      prepare(query: string) {
+        prepareCalls++
+        return env.DB.prepare(query)
+      },
+    }
+    const countedEnv = { ...env, DB: countedDb }
+    // Warm ensureSchema once before counting steady-state status poll queries.
+    const warmRes = await handleEventsStatus(countedEnv as any)
+    expect(warmRes.status).toBe(200)
+    prepareCalls = 0
+
+    const statusRes = await handleEventsStatus(countedEnv as any)
+    expect(statusRes.status).toBe(200)
+    expect(prepareCalls).toBe(1)
   })
 })

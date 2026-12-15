@@ -18,7 +18,11 @@ import { AdminNav } from './AdminNav'
 import { useAppContext } from './AppProvider'
 
 export type ControlTab =
-  'overview' | 'alert' | 'leaderboard' | 'countdown' | 'subathon' | 'music'
+  | 'overview'
+  | 'alert'
+  | 'leaderboard'
+  | 'countdown'
+  | 'subathon'
 
 type LogEntry = {
   id: number
@@ -265,11 +269,6 @@ export function ControlLayout({
       id: 'subathon',
       label: t(lang, 'ctrl_tab_subathon'),
       to: '/overlay/control/subathon',
-    },
-    {
-      id: 'music',
-      label: t(lang, 'ctrl_tab_music'),
-      to: '/overlay/control/music',
     },
   ]
 

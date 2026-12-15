@@ -400,7 +400,7 @@ function HomePage() {
     const updateStatus = (data: any) => {
       const online = typeof data === 'boolean' ? data : Boolean(data?.online)
       setOverlayOnline(online)
-      if (typeof data === 'object') {
+      if (data && typeof data === 'object') {
         if (typeof data.donateEnabled === 'boolean')
           setDonateOpen(data.donateEnabled)
         if (data.themeFlavor || data.themeAccent)
@@ -443,8 +443,10 @@ function HomePage() {
     })
     es.onerror = () => {
       fetch('/api/events/status')
-        .then((r) => readJson(r))
-        .then(updateStatus)
+        .then((r) => readJson<Record<string, any> | null>(r, null))
+        .then((d) => {
+          if (d) updateStatus(d)
+        })
         .catch(() => {})
     }
     const timer = setInterval(async () => {

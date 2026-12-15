@@ -214,11 +214,11 @@ export async function handleTikTokLiveStatusWebhook(
 ): Promise<Response> {
   const runtimeEnv = env ?? getRuntimeEnv()
   const method = request.method.toUpperCase()
-  const body =
+  const body: Record<string, any> =
     parsedBody ??
     (method === 'POST' || method === 'PUT'
-      ? ((await request.json().catch(() => ({}))) as Record<string, any>)
-      : ({} as Record<string, any>))
+      ? await readJson<Record<string, any>>(request, {})
+      : {})
 
   if (!(await isAuthorizedWebhook(request, runtimeEnv, body))) {
     return json({ ok: false, error: 'UNAUTHORIZED_WEBHOOK_KEY' }, 401)
@@ -352,10 +352,10 @@ export async function handleTikTokGiftWebhook(
 ): Promise<Response> {
   const runtimeEnv = env ?? getRuntimeEnv()
   const method = request.method.toUpperCase()
-  const body =
+  const body: Record<string, any> =
     method === 'POST' || method === 'PUT'
-      ? ((await request.json().catch(() => ({}))) as Record<string, any>)
-      : ({} as Record<string, any>)
+      ? await readJson<Record<string, any>>(request, {})
+      : {}
 
   if (!(await isAuthorizedWebhook(request, runtimeEnv, body))) {
     return json({ ok: false, error: 'UNAUTHORIZED_WEBHOOK_KEY' }, 401)

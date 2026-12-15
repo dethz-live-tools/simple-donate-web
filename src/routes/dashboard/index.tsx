@@ -365,19 +365,6 @@ function DashboardPage() {
             {overlayStatus.ttsVoice || 'th-TH-NiwatNeural'}
           </div>
         </div>
-        <div className="rounded-md border border-ctp-overlay0/40 bg-neutral p-4">
-          <div className="mb-1 text-xs font-semibold text-ctp-lavender">
-            {T('dash_music_label')}
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              to="/overlay/control/music"
-              className="rounded-sm border border-ctp-peach bg-ctp-peach px-3 py-1.5 text-xs font-semibold text-ctp-crust hover:bg-neutral hover:text-ctp-peach"
-            >
-              {T('dash_music_open')}
-            </Link>
-          </div>
-        </div>
       </div>
 
       <div className="mb-6 rounded-md border border-ctp-overlay0/40 bg-neutral p-6">

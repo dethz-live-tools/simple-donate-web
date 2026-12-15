@@ -1,0 +1,15 @@
+node_modules
+.git
+.DS_Store
+.dev.vars*
+.env
+.env.*
+!.env.example
+cloudflare.vars.json
+.cloudflare
+.tanstack
+.wrangler
+.output
+dist
+dist-ssr
+review_log

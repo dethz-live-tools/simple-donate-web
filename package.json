@@ -28,19 +28,15 @@
     "@sentry/tanstackstart-react": "^10.67.0",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-devtools": "0.10.15",
-    "@tanstack/react-form": "1.33.6",
     "@tanstack/react-router": "1.171.0",
     "@tanstack/react-router-devtools": "1.167.5",
     "@tanstack/react-start": "1.170.1",
-    "dotenv-cli": "^11.0.0",
     "drizzle-kit": "^0.31.9",
     "drizzle-orm": "^0.45.1",
-    "promptparse": "^1.7.1",
     "qrcode-generator": "^1.4.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "tailwindcss": "^4.1.18",
-    "zod": "^4.3.6"
+    "tailwindcss": "^4.1.18"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.0.0",
@@ -52,10 +48,8 @@
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.1",
     "cf": "^1.1.0",
-    "dotenv": "^17.3.1",
     "eslint": "^9.20.0",
     "prettier": "^3.8.1",
-    "tsx": "^4.21.0",
     "typescript": "^6.0.2",
     "vite": "^8.0.0"
   },
