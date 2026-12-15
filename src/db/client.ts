@@ -73,7 +73,7 @@ export function getDb(env?: { DB?: D1Like | null }): AppDatabase {
     return cached
   }
   throw new Error(
-    'No Cloudflare D1 database binding configured: bind DB in wrangler.jsonc',
+    'No Cloudflare D1 database binding configured: bind DB in cloudflare.config.ts',
   )
 }
 

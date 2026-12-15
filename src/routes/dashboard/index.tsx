@@ -5,6 +5,7 @@ import { useAppContext } from '../../components/AppProvider'
 import { MonthlyIncomeChart } from '../../components/MonthlyIncomeChart'
 import { t } from '../../i18n'
 import { formatDateKey, formatDateTimeInTz } from '../../lib/format'
+import { readJson } from '../../lib/json'
 import type { DailyDonationSummary } from '../../server/db/queries'
 import type { DonateEvent, OverlayStatus } from '../../server/handlers/events'
 import { getDashboardPageData } from '../../server/loaders/pages'
@@ -125,24 +126,24 @@ function DashboardPage() {
     const es = new EventSource('/api/events?client=dashboard')
     es.addEventListener('donate', (e) => {
       try {
-        addRow(JSON.parse((e).data))
+        addRow(JSON.parse(e.data))
       } catch {}
     })
     es.addEventListener('overlay_status', (e) => {
       try {
-        updateStatus(JSON.parse((e).data))
+        updateStatus(JSON.parse(e.data))
       } catch {}
     })
     es.addEventListener('heartbeat', (e) => {
       try {
-        updateStatus(JSON.parse((e).data))
+        updateStatus(JSON.parse(e.data))
       } catch {}
     })
 
     const timer = setInterval(async () => {
       try {
         const r = await fetch(`/api/events/poll?since=${lastSeenRef.current}`)
-        const d = await r.json()
+        const d = await readJson(r)
         if (Array.isArray(d.items)) d.items.forEach(addRow)
         if (d.overlayStatus) updateStatus(d.overlayStatus)
         else if (typeof d.overlayOnline === 'boolean')
@@ -173,7 +174,7 @@ function DashboardPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       })
-      const d = await res.json().catch(() => ({}))
+      const d = await readJson(res)
       if (d.overlayStatus) setOverlayStatus(d.overlayStatus)
     } finally {
       setTogglingDonate(false)
@@ -193,7 +194,7 @@ function DashboardPage() {
           message: T('test_message'),
         }),
       })
-      const d = await res.json()
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || 'TEST FAILED')
       setTestStatus({ ok: true, text: T('dash_test_sent') })
     } catch (err: any) {
@@ -221,7 +222,7 @@ function DashboardPage() {
         `/api/manage/donations/export?${params.toString()}`,
       )
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({}))
+        const errData = await readJson(res)
         throw new Error(errData.error || `HTTP ${res.status}`)
       }
       const blob = await res.blob()

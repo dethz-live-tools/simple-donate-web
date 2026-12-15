@@ -2,15 +2,15 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AdminNav } from '../../components/AdminNav'
 import { useAppContext } from '../../components/AppProvider'
-import { t  } from '../../i18n'
-import type {I18nKey} from '../../i18n';
+import { t } from '../../i18n'
+import type { I18nKey } from '../../i18n'
 import { formatDateTimeInTz } from '../../lib/format'
+import { readJson } from '../../lib/json'
 import {
   DEFAULT_DISCORD_PERMISSIONS,
-  DISCORD_PERMISSIONS
-  
+  DISCORD_PERMISSIONS,
 } from '../../lib/permissions'
-import type {DiscordPermission} from '../../lib/permissions';
+import type { DiscordPermission } from '../../lib/permissions'
 import type { DiscordWhitelistEntry } from '../../server/db/queries'
 import { getAccessPageData } from '../../server/loaders/pages'
 
@@ -73,7 +73,7 @@ function AccessPage() {
           permissions: newPerms,
         }),
       })
-      const d = await res.json().catch(() => ({}))
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`)
       setItems(d.items)
       setEnvIds(d.envIds)
@@ -99,7 +99,7 @@ function AccessPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ permissions: nextPerms }),
       })
-      const d = await res.json().catch(() => ({}))
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`)
       setItems(d.items)
       setEnvIds(d.envIds)
@@ -117,7 +117,7 @@ function AccessPage() {
       const res = await fetch(`/api/manage/access/${encodeURIComponent(id)}`, {
         method: 'DELETE',
       })
-      const d = await res.json().catch(() => ({}))
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`)
       setItems(d.items)
       setEnvIds(d.envIds)

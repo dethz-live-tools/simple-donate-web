@@ -83,7 +83,7 @@ function LoginPage() {
           <div className="text-xs leading-relaxed text-ctp-subtext0">
             Please configure <code>DISCORD_CLIENT_ID</code> and{' '}
             <code>DISCORD_CLIENT_SECRET</code> in Cloudflare Worker environment
-            variables or <code>wrangler.jsonc</code>.
+            variables or <code>cloudflare.config.ts</code>.
           </div>
         </div>
       ) : (

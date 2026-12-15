@@ -2,8 +2,9 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useAppContext } from '../../../components/AppProvider'
 import { ControlLayout, useControlBus } from '../../../components/ControlLayout'
-import { t  } from '../../../i18n'
-import type {I18nKey} from '../../../i18n';
+import { t } from '../../../i18n'
+import type { I18nKey } from '../../../i18n'
+import { readJson } from '../../../lib/json'
 import { getControlPageData } from '../../../server/loaders/pages'
 
 export const Route = createFileRoute('/overlay/control/alert')({
@@ -45,7 +46,7 @@ function AlertControlContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ donor, amount: Number(amount) || 99, message }),
       })
-      const data = await res.json()
+      const data = await readJson(res)
       if (!res.ok || !data.ok)
         throw new Error(data.error || 'TEST_ALERT_FAILED')
       showStatus(T('dash_test_sent'))

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
+import { readJson } from '../lib/json'
 import { useAppContext } from './AppProvider'
 
 type AlertEvent = {
@@ -254,7 +255,7 @@ export function AlertOverlayView({
         const r = await fetch(
           `/api/events/poll?client=overlay&since=${lastSeenRef.current}`,
         )
-        const d = await r.json()
+        const d = await readJson(r)
         if (typeof d.overlayStatus?.ttsEnabled === 'boolean') {
           ttsEnabledRef.current = d.overlayStatus.ttsEnabled
         }

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AdminNav } from '../../components/AdminNav'
 import { useAppContext } from '../../components/AppProvider'
 import { t } from '../../i18n'
+import { readJson } from '../../lib/json'
 import { CATPPUCCIN_ACCENTS, CATPPUCCIN_FLAVORS } from '../../lib/theme'
 import type { CatppuccinAccent, CatppuccinFlavor } from '../../lib/theme'
 import type { OverlayStatus } from '../../server/handlers/events'
@@ -118,7 +119,7 @@ function ConfigPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ siteTitle, headerTitle, headerSubtitle }),
       })
-      const d = await res.json().catch(() => ({}))
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`)
       setGlobalSiteTitle(d.siteTitle || '')
       setHeaderMsg(T('dash_saved'))
@@ -136,7 +137,7 @@ function ConfigPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     })
-    const d = await res.json().catch(() => ({}))
+    const d = await readJson(res)
     if (d.overlayStatus) setOverlayStatus(d.overlayStatus)
   }
 
@@ -147,7 +148,7 @@ function ConfigPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ enabled: !ttsEnabled }),
       })
-      const d = await res.json().catch(() => ({}))
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`)
       if (typeof d.enabled === 'boolean') setTtsEnabled(d.enabled)
       if (d.overlayStatus) setOverlayStatus(d.overlayStatus)
@@ -170,7 +171,7 @@ function ConfigPage() {
           pitch: ttsPitch,
         }),
       })
-      const d = await res.json().catch(() => ({}))
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`)
       setTtsMsg(T('dash_saved'))
       setTimeout(() => setTtsMsg(''), 3000)
@@ -212,7 +213,7 @@ function ConfigPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ enabled: next }),
       })
-      const d = await res.json().catch(() => ({}))
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`)
       setFilterEnabled(Boolean(d.enabled))
       setFilterMsg(
@@ -238,7 +239,7 @@ function ConfigPage() {
           enabled: filterEnabled,
         }),
       })
-      const d = await res.json().catch(() => ({}))
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`)
       setFilterMsg(T('dash_saved'))
       setTimeout(() => setFilterMsg(''), 3000)

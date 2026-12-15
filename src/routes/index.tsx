@@ -4,6 +4,7 @@ import { useAppContext } from '../components/AppProvider'
 import { LangSwitch } from '../components/LangSwitch'
 import { OverlayBadge } from '../components/OverlayBadge'
 import { t } from '../i18n'
+import { readJson } from '../lib/json'
 import { buildPromptPayPayload, generateQrSvg } from '../lib/promptpay'
 import { getHomePageData } from '../server/loaders/pages'
 
@@ -248,7 +249,7 @@ function HomePage() {
           method: 'POST',
           body: fd,
         })
-        const d = await r.json().catch(() => null)
+        const d = await readJson<Record<string, any> | null>(r, null)
         if (!r.ok || !d?.ok) {
           const errMsg = d?.error || T('err_verify_failed')
           setStatusBox({ ok: false, text: errMsg })
@@ -311,8 +312,8 @@ function HomePage() {
         const r = await fetch(
           `/api/donate/session?sid=${encodeURIComponent(sid)}`,
         )
-        const d = await r.json()
-        if (!d || !d.ok) return
+        const d = await readJson(r)
+        if (!d.ok) return
         if (!d.exists) {
           if (isMobileLinked && !mobileBootstrappedRef.current) {
             mobileBootstrappedRef.current = true
@@ -442,14 +443,14 @@ function HomePage() {
     })
     es.onerror = () => {
       fetch('/api/events/status')
-        .then((r) => r.json())
+        .then((r) => readJson(r))
         .then(updateStatus)
         .catch(() => {})
     }
     const timer = setInterval(async () => {
       try {
         const r = await fetch('/api/events/status')
-        const d = await r.json()
+        const d = await readJson<Record<string, any> | null>(r, null)
         if (d) updateStatus(d)
       } catch {}
     }, 5000)
@@ -485,7 +486,7 @@ function HomePage() {
         throw new Error(T('err_turnstile_required'))
       }
       const res = await fetch('/api/donate', { method: 'POST', body: fd })
-      const data = await res.json().catch(() => ({}))
+      const data = await readJson(res)
       if (!res.ok || !data.ok) {
         throw new Error(
           (data.code ? `[${data.code}] ` : '') +

@@ -29,6 +29,7 @@ import type {
 } from '../db/queries'
 import { getRuntimeEnv } from '../core/env'
 import { json } from '../core/http'
+import { readJson } from '../../lib/json'
 import { syncSubathonWithTikTokLive } from './tiktok'
 
 export type DonateEvent = {
@@ -628,7 +629,7 @@ export async function handleEventsControl(
     'config',
   )
   if (authErr) return authErr
-  const body: OverlayCommand = await request.json().catch(() => ({}))
+  const body = await readJson<OverlayCommand>(request, {} as OverlayCommand)
   const action = String(body.action || '').trim()
   if (!action) {
     return json({ ok: false, error: 'ACTION_REQUIRED' }, 400)

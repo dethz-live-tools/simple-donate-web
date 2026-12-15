@@ -5,13 +5,13 @@ import {
   useContext,
   useEffect,
   useRef,
-  useState
-  
+  useState,
 } from 'react'
-import type {ReactNode} from 'react';
-import { t  } from '../i18n'
-import type {Locale} from '../i18n';
+import type { ReactNode } from 'react'
+import { t } from '../i18n'
+import type { Locale } from '../i18n'
 import { formatTimeInTz } from '../lib/format'
+import { readJson } from '../lib/json'
 import type { DiscordPermission } from '../server/db/queries'
 import type { OverlayStatus } from '../server/handlers/events'
 import { AdminNav } from './AdminNav'
@@ -149,14 +149,14 @@ export function ControlLayout({
     es.onerror = () => log('EventSource disconnected, reconnecting...', 'warn')
     es.addEventListener('heartbeat', (e) => {
       try {
-        const d = JSON.parse((e).data)
+        const d = JSON.parse(e.data)
         updateState(d)
         log(`Heartbeat received (online=${d.online}, count=${d.count})`, 'info')
       } catch {}
     })
     es.addEventListener('overlay_status', (e) => {
       try {
-        const d = JSON.parse((e).data)
+        const d = JSON.parse(e.data)
         updateState(d)
         log(
           `Overlay status changed (online=${d.online}, count=${d.count})`,
@@ -166,13 +166,13 @@ export function ControlLayout({
     })
     es.addEventListener('donate', (e) => {
       try {
-        const d = JSON.parse((e).data)
+        const d = JSON.parse(e.data)
         log(`Donate event: ${d.donor} donated ${d.amount} THB`, 'success')
       } catch {}
     })
     es.addEventListener('control', (e) => {
       try {
-        const d = JSON.parse((e).data)
+        const d = JSON.parse(e.data)
         setLastControlEvent(d)
         if (d.cmd === 'gift' && d.gift) {
           log(
@@ -201,7 +201,7 @@ export function ControlLayout({
     const pollTimer = setInterval(async () => {
       try {
         const r = await fetch('/api/events/status')
-        const d = await r.json()
+        const d = await readJson<Record<string, any> | null>(r, null)
         if (d) updateState(d)
       } catch {}
     }, 3000)
@@ -225,7 +225,7 @@ export function ControlLayout({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action, ...extra }),
         })
-        const data = await res.json()
+        const data = await readJson(res)
         if (!res.ok || !data.ok) throw new Error(data.error || 'COMMAND_FAILED')
         showStatus(`${t(lang, 'dash_saved')} (${action})`)
         log(`Command executed successfully: ${action}`, 'success')
@@ -276,7 +276,8 @@ export function ControlLayout({
   const overlayOnline = Boolean(status.online)
   const clientCount =
     typeof status.count === 'number' ? status.count : overlayOnline ? 1 : 0
-  const ttsEnabled = typeof status.ttsEnabled === 'boolean' ? status.ttsEnabled : true
+  const ttsEnabled =
+    typeof status.ttsEnabled === 'boolean' ? status.ttsEnabled : true
   const filterEnabled =
     typeof status.filterEnabled === 'boolean' ? status.filterEnabled : true
 

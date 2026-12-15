@@ -42,31 +42,32 @@ bun --bun run check
 
 ## Deploy to Cloudflare Workers (Workers Builds)
 
-This project uses `@cloudflare/vite-plugin` (in `vite.config.ts`) and `wrangler.jsonc` with `main: "./src/server.ts"`.
+This project uses `@cloudflare/vite-plugin` (in `vite.config.ts`) and `cloudflare.config.ts` with `entrypoint: './src/server.ts'`.
 
 ### Cloudflare Workers Builds (Git Integration)
 
 - **Build command**: `bun run build`
-- **Deploy command**: `bunx wrangler deploy` (or `npx wrangler deploy`)
+- **Deploy command**: `bunx cf deploy --prebuilt` (or `cf deploy`)
 - **Build variables** (optional):
   - `BUN_VERSION`: `1.4.4` (auto-detected from `packageManager` in `package.json`)
   - If CI lockfile auto-install mismatches `bun.lock`, set `SKIP_DEPENDENCY_INSTALL=true` and use build command `bun install --frozen-lockfile && bun run build`.
 
 ### Local CLI Deploy
 
-1. Authenticate: `bunx wrangler login`
-2. Build & deploy: `bun run deploy`
+1. Authenticate: `bunx cf auth login`
+2. Generate Worker types: `bun run cf-typegen`
+3. Build & deploy: `bun run deploy`
 
 ### Database Binding (Cloudflare D1) & Secrets
 
-This app uses Cloudflare D1 (`DB` binding configured in `wrangler.jsonc`):
+This app uses Cloudflare D1 (`DB` binding configured in `cloudflare.config.ts`):
 
-- **Create D1 database** (if not auto-provisioned): `bunx wrangler d1 create donate-tanstack-db`
-- **Apply schema locally**: `bun run db:schema:local`
-- **Apply schema remotely**: `bun run db:schema:remote`
-- **Generate Drizzle migrations**: `bun run db:generate` (then `bun run db:migrate:local` / `bun run db:migrate:remote`)
+- **Create D1 database** (if not auto-provisioned): `bunx cf d1 create --name donate-tanstack-db`
+- **Generate Drizzle migrations**: `bun run db:generate`
+- **Apply migrations locally**: `bun run db:migrate:local` (or `bunx cf d1 migrations apply <database-id> --local --dir drizzle`)
+- **Apply migrations remotely**: `bunx cf d1 migrations apply <database-id> --dir drizzle`
 
-Set secrets from `.env.example` (e.g. `SESSION_SECRET`, `SLIP2SURE_API_KEY`, `DISCORD_CLIENT_SECRET`, `TURNSTILE_SECRET_KEY`) via `bunx wrangler secret put <KEY>` or Workers Dashboard Variables & Secrets. `keep_vars: true` is enabled in `wrangler.jsonc` so deploys preserve Dashboard plain-text vars.
+Set secrets from `.env.example` (e.g. `SESSION_SECRET`, `SLIP2SURE_API_KEY`, `DISCORD_CLIENT_SECRET`, `TURNSTILE_SECRET_KEY`) via `bunx cf deploy --secrets-file .env.local` or Workers Dashboard Variables & Secrets.
 
 ## Routing
 

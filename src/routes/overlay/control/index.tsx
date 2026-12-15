@@ -2,8 +2,9 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useAppContext } from '../../../components/AppProvider'
 import { ControlLayout, useControlBus } from '../../../components/ControlLayout'
-import { t  } from '../../../i18n'
-import type {I18nKey} from '../../../i18n';
+import { t } from '../../../i18n'
+import type { I18nKey } from '../../../i18n'
+import { readJson } from '../../../lib/json'
 import { getControlPageData } from '../../../server/loaders/pages'
 
 export const Route = createFileRoute('/overlay/control/')({
@@ -203,7 +204,7 @@ function OverviewContent() {
                 const res = await fetch('/api/events/heartbeat', {
                   method: 'POST',
                 })
-                const d = await res.json()
+                const d = await readJson<Record<string, any> | null>(res, null)
                 showStatus(`${T('dash_saved')} (heartbeat)`)
                 log('Manual heartbeat ping sent', 'success')
                 if (d) updateState(d)

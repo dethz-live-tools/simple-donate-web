@@ -2,11 +2,18 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    ".cloudflare/types",
     "eslint.config.js",
     "prettier.config.js",
     "vite.config.js"
   ],
-  "exclude": ["tests", ".output", "dist"],
+  "exclude": [
+    "tests",
+    ".output",
+    "dist",
+    ".cloudflare/output",
+    ".cloudflare/state"
+  ],
 
   "compilerOptions": {
     "target": "ES2022",

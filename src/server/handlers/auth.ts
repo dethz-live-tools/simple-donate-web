@@ -29,6 +29,7 @@ import {
 } from '../db/queries'
 import type { DiscordPermission } from '../db/queries'
 import { getRuntimeEnv } from '../core/env'
+import { readJson } from '../../lib/json'
 import {
   broadcastControl,
   getOverlayStatus,
@@ -616,7 +617,7 @@ export async function handleDiscordCallback(
     ])
   }
 
-  const tokenData: Record<string, any> = await tokenRes.json().catch(() => ({}))
+  const tokenData = await readJson(tokenRes)
   const accessToken = tokenData.access_token
   if (!accessToken) {
     return redirectResponse('/login?error=token_failed', 302, [
@@ -636,7 +637,7 @@ export async function handleDiscordCallback(
     return redirectResponse('/login?error=user_failed', 302, [clearStateCookie])
   }
 
-  const userData: Record<string, any> = await userRes.json().catch(() => ({}))
+  const userData = await readJson(userRes)
   const discordId = String(userData.id || '').trim()
   const rawHandle = String(userData.username || '').trim()
   const globalName = String(userData.global_name || '').trim()
@@ -724,7 +725,7 @@ export async function handleManageTtsPut(
   const runtimeEnv = env ?? getRuntimeEnv()
   const authErr = await requireApiPermission(request, runtimeEnv, 'config')
   if (authErr) return authErr
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const current = await resolveTtsConfig(runtimeEnv)
   const nextEnabled =
     typeof body.enabled === 'boolean' ? body.enabled : current.enabled
@@ -763,7 +764,7 @@ export async function handleManageFilterPut(
   const runtimeEnv = env ?? getRuntimeEnv()
   const authErr = await requireApiPermission(request, runtimeEnv, 'config')
   if (authErr) return authErr
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const current = await resolveFilterConfig(runtimeEnv)
   const nextEnabled =
     typeof body.enabled === 'boolean' ? body.enabled : current.enabled
@@ -826,7 +827,7 @@ export async function handleManageSetup(
   const existing = await getAdmin(getDb(runtimeEnv))
   if (existing) return json({ ok: false, error: 'ADMIN_ALREADY_EXISTS' }, 409)
 
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const setupSecret = runtimeEnv.SESSION_SECRET || ''
   const suppliedSecret = String(
     request.headers.get('x-setup-token') || body.setupToken || '',
@@ -903,7 +904,7 @@ export async function handleManageLogin(
     return json({ ok: false, error: 'RATE_LIMITED' }, 429)
   }
 
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const username = String(body.username || '').trim()
   const password = String(body.password || '')
 
@@ -1016,7 +1017,7 @@ export async function handleManageAuthRefresh(
   const admin = await getAdmin(getDb(runtimeEnv))
   if (!admin) return json({ ok: false, error: 'SETUP_REQUIRED' }, 400)
   const { isBearer } = extractToken(request)
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const hasExplicitRefresh = Boolean(
     (typeof body.refreshToken === 'string' && body.refreshToken.trim()) ||
     (typeof body.refresh_token === 'string' && body.refresh_token.trim()) ||
@@ -1087,7 +1088,7 @@ export async function handleManageAuthRevoke(
   if (ownerErr) return ownerErr
   const admin = await getAdmin(getDb(runtimeEnv))
   if (!admin) return json({ ok: false, error: 'SETUP_REQUIRED' }, 400)
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const keepCurrent = Boolean(body.keepCurrent)
   const tokenDiscordId = extractToken(request).token.split('.')[2] || ''
   const nextVersion = await bumpTokenVersion(getDb(runtimeEnv))
@@ -1146,7 +1147,7 @@ export async function handleManageAuthConfig(
   if (ownerErr) return ownerErr
   const admin = await getAdmin(getDb(runtimeEnv))
   if (!admin) return json({ ok: false, error: 'SETUP_REQUIRED' }, 400)
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   let apiEnabled = admin.apiEnabled
   if (typeof body.apiEnabled === 'boolean') {
     apiEnabled = await setApiEnabled(getDb(runtimeEnv), body.apiEnabled)
@@ -1195,7 +1196,7 @@ export async function handleManageCredentials(
   const admin = await getAdmin(getDb(runtimeEnv))
   if (!admin) return json({ ok: false, error: 'SETUP_REQUIRED' }, 400)
 
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const currentPassword = String(body.currentPassword || '')
   const newUsername = String(body.username || admin.username)
     .trim()
@@ -1375,7 +1376,7 @@ export async function handleManageSubathonPut(
   const runtimeEnv = env ?? getRuntimeEnv()
   const authErr = await requireApiPermission(request, runtimeEnv, 'controls')
   if (authErr) return authErr
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const subathonState = await applySubathonCommand(getDb(runtimeEnv), {
     cmd: 'set',
     ...body,
@@ -1427,7 +1428,7 @@ export async function handleManageAccessPost(
   const runtimeEnv = env ?? getRuntimeEnv()
   const authErr = await requireApiPermission(request, runtimeEnv, 'access')
   if (authErr) return authErr
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const discordId = String(body.discordId || body.discord_user_id || '').trim()
   const note = String(body.note || '')
     .trim()
@@ -1469,7 +1470,7 @@ export async function handleManageAccessPost(
       },
     ).catch(() => null)
     if (botRes?.ok) {
-      const u: Record<string, any> = await botRes.json().catch(() => ({}))
+      const u = await readJson(botRes)
       const handle = String(u.username || '').trim()
       const globalName = String(u.global_name || '').trim()
       username =
@@ -1499,7 +1500,7 @@ export async function handleManageAccessPatch(
   const authErr = await requireApiPermission(request, runtimeEnv, 'access')
   if (authErr) return authErr
   const cleanId = String(id || '').trim()
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const db = getDb(runtimeEnv)
   const permissions =
     body.permissions !== undefined
@@ -1595,7 +1596,7 @@ export async function handleManageDonatePut(
     'config',
   )
   if (authErr) return authErr
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const current = await resolveDonateEnabled(runtimeEnv)
   const nextEnabled =
     typeof body.enabled === 'boolean' ? body.enabled : !current
@@ -1627,7 +1628,7 @@ export async function handleManageThemePut(
   const runtimeEnv = env ?? getRuntimeEnv()
   const authErr = await requireApiPermission(request, runtimeEnv, 'config')
   if (authErr) return authErr
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const updated = await updateThemeConfig(runtimeEnv, {
     flavor: body.flavor,
     accent: body.accent,
@@ -1653,7 +1654,7 @@ export async function handleManageHeaderPut(
   const runtimeEnv = env ?? getRuntimeEnv()
   const authErr = await requireApiPermission(request, runtimeEnv, 'config')
   if (authErr) return authErr
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const updated = await updateHeaderConfig(runtimeEnv, {
     siteTitle: body.siteTitle,
     headerTitle: body.headerTitle,

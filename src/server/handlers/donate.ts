@@ -24,6 +24,7 @@ import {
 import type { DonateEvent } from './events'
 import { filterWordContent } from '../services/filter'
 import { getRequestLocale, json } from '../core/http'
+import { readJson } from '../../lib/json'
 import { isSupportedSlipImageBytes, verifySlip } from '../services/slip2sure'
 import { generateEdgeTTS } from '../services/tts'
 
@@ -163,7 +164,7 @@ export async function handleDonateSessionPost(
       file = rawFile
     }
   } else {
-    const body: Record<string, any> = await request.json().catch(() => ({}))
+    const body = await readJson(request)
     sid = sanitizeSid(body.sid)
     if (typeof body.donor === 'string') donor = sanitizeInput(body.donor, 50)
     if (typeof body.type === 'string')
@@ -419,7 +420,7 @@ export async function handleDonateTestPost(
 
   const locale: Locale = getRequestLocale(request, runtimeEnv)
   const T = (k: Parameters<typeof t>[1]) => t(locale, k)
-  const body: Record<string, any> = await request.json().catch(() => ({}))
+  const body = await readJson(request)
   const rawDonor =
     sanitizeInput(String(body.donor || 'TEST DONOR'), 50) || 'TEST DONOR'
   const rawAmt = Number(body.amount)

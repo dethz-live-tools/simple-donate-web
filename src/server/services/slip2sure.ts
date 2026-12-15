@@ -1,9 +1,10 @@
 import '@tanstack/react-start/server-only'
 import type { AppConfig } from '../core/config'
-import { isSlipUsed  } from '../db/queries'
-import type {AppDatabase} from '../db/queries';
-import { t  } from '../../i18n'
-import type {Locale} from '../../i18n';
+import { isSlipUsed } from '../db/queries'
+import type { AppDatabase } from '../db/queries'
+import { t } from '../../i18n'
+import type { Locale } from '../../i18n'
+import { readJson } from '../../lib/json'
 
 export type SlipVerifyResult =
   | { ok: true; amount: number; senderName: string; transRef: string; raw: any }
@@ -119,7 +120,7 @@ export async function verifySlip(
     }
   }
 
-  const s2sData: Record<string, any> = await s2sRes.json().catch(() => ({}))
+  const s2sData = await readJson(s2sRes)
   if (!s2sRes.ok) {
     return {
       ok: false,

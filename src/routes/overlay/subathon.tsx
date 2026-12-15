@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppContext } from '../../components/AppProvider'
 import { formatHumanDuration, formatTimerHms } from '../../lib/format'
+import { readJson } from '../../lib/json'
 import type { SubathonState } from '../../server/db/queries'
 import { getSubathonOverlayData } from '../../server/loaders/pages'
 
@@ -69,8 +70,8 @@ function SubathonOverlayPage() {
   const syncFromDb = useCallback(async () => {
     try {
       const r = await fetch('/api/events/subathon')
-      const d = await r.json()
-      if (d?.ok && d.state) setState(d.state)
+      const d = await readJson(r)
+      if (d.ok && d.state) setState(d.state)
     } catch {}
   }, [])
 
@@ -181,12 +182,12 @@ function SubathonOverlayPage() {
     const es = new EventSource('/api/events/overlay')
     es.addEventListener('donate', (e) => {
       try {
-        handleDonateEvent(JSON.parse((e).data))
+        handleDonateEvent(JSON.parse(e.data))
       } catch {}
     })
     es.addEventListener('control', (e) => {
       try {
-        const cmd = JSON.parse((e).data)
+        const cmd = JSON.parse(e.data)
         if (cmd.action === 'reload') {
           window.location.reload()
         } else if (cmd.action === 'countdown' || cmd.action === 'subathon') {
@@ -226,8 +227,8 @@ function SubathonOverlayPage() {
         const r = await fetch(
           `/api/events/poll?client=overlay&since=${lastSeenRef.current}`,
         )
-        const d = await r.json()
-        if (d && Array.isArray(d.items)) d.items.forEach(handleDonateEvent)
+        const d = await readJson(r)
+        if (Array.isArray(d.items)) d.items.forEach(handleDonateEvent)
       } catch {}
     }, 2000)
 

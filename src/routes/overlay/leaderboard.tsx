@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
 import { useAppContext } from '../../components/AppProvider'
+import { readJson } from '../../lib/json'
 import type { LeaderboardEntry } from '../../server/db/queries'
 import { getLeaderboardOverlayData } from '../../server/loaders/pages'
 
@@ -42,7 +43,7 @@ function LeaderboardOverlayPage() {
   const refresh = useCallback(async (targetLimit: number) => {
     try {
       const r = await fetch(`/api/events/leaderboard?limit=${targetLimit}`)
-      const d = await r.json()
+      const d = await readJson(r)
       if (d.ok && Array.isArray(d.items)) setItems(d.items)
     } catch {}
   }, [])
@@ -56,7 +57,7 @@ function LeaderboardOverlayPage() {
     es.addEventListener('donate', () => refresh(limit))
     es.addEventListener('control', (e) => {
       try {
-        const cmd = JSON.parse((e).data)
+        const cmd = JSON.parse(e.data)
         if (cmd.action === 'reload') {
           window.location.reload()
         } else if (cmd.action === 'leaderboard') {

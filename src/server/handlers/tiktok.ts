@@ -16,6 +16,7 @@ import type { AppDatabase, SubathonState } from '../db/queries'
 import { getRuntimeEnv } from '../core/env'
 import { broadcastControl } from './events'
 import { json } from '../core/http'
+import { readJson } from '../../lib/json'
 
 const seenGiftIds = new Set<string>()
 let lastLiveCheckAt = 0
@@ -99,9 +100,7 @@ export async function checkTikTokUserLive(
       signal: AbortSignal.timeout(5000),
     })
     if (res.ok) {
-      const jsonBody: Record<string, any> | null = await res
-        .json()
-        .catch(() => null)
+      const jsonBody = await readJson<Record<string, any> | null>(res, null)
       const roomStatus =
         jsonBody?.data?.liveRoom?.status ?? jsonBody?.data?.user?.status
       if (typeof roomStatus === 'number') {

@@ -2,9 +2,10 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
 import { useAppContext } from '../../../components/AppProvider'
 import { ControlLayout, useControlBus } from '../../../components/ControlLayout'
-import { t  } from '../../../i18n'
-import type {I18nKey} from '../../../i18n';
+import { t } from '../../../i18n'
+import type { I18nKey } from '../../../i18n'
 import { formatHumanDuration, formatTimerHms } from '../../../lib/format'
+import { readJson } from '../../../lib/json'
 import type { SubathonState } from '../../../server/db/queries'
 import { getControlPageData } from '../../../server/loaders/pages'
 
@@ -153,8 +154,8 @@ function SubathonControlContent({
     const syncTimer = setInterval(async () => {
       try {
         const r = await fetch('/api/events/subathon')
-        const d = await r.json()
-        if (d?.ok && d.state) applySubDbState(d.state)
+        const d = await readJson(r)
+        if (d.ok && d.state) applySubDbState(d.state)
       } catch {}
     }, 5000)
 
@@ -177,7 +178,7 @@ function SubathonControlContent({
           ...extra,
         }),
       })
-      const d = await res.json()
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || 'COMMAND_FAILED')
       if (d.subathonState) applySubDbState(d.subathonState)
       showStatus('OK // SUBATHON SAVED TO DATABASE')
@@ -203,7 +204,7 @@ function SubathonControlContent({
           ...opts,
         }),
       })
-      const d = await res.json()
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || 'SYNC_FAILED')
       if (d.subathonState) applySubDbState(d.subathonState)
       showStatus(
@@ -228,7 +229,7 @@ function SubathonControlContent({
           ttsEnabled: testTts,
         }),
       })
-      const d = await res.json()
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || 'FAILED')
       if (d.subathonState) applySubDbState(d.subathonState)
       const steps = Math.floor(amt / Math.max(0.01, subState.rateCoins))
@@ -269,7 +270,7 @@ function SubathonControlContent({
           coins,
         }),
       })
-      const d = await res.json()
+      const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || 'WEBHOOK_FAILED')
       if (d.subathonState) applySubDbState(d.subathonState)
       if (!d.added) {
