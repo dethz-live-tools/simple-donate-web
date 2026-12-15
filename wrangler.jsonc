@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "donate-tools",
+  "account_id": "407b5567b1ed97c1e84dd8a750048516",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "./src/index.tsx",
+  "routes": [
+    {
+      "pattern": "donate.detzz.in.th",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "ACCOUNT_NAME": "นายศุภกฤต ภิญโญวรพจน์",
+    "BANK_NAME": "",
+    "BANK_ACCOUNT": "",
+    "PROMPTPAY_ID": "0947293181",
+    "TRUEWALLET_ID": "",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAFsDEJrv5csefss-",
+    "TTS_ENABLED": "true",
+    "DISCORD_CLIENT_ID": "1277891155022970900",
+    "DISCORD_ALLOWED_USER_IDS": "387465159322632202",
+    "TIMEZONE": "Asia/Bangkok"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "donate-tools-db",
+      "database_id": "0777007a-0464-4f33-8225-3078b28e059f"
+    }
+  ]
+}
