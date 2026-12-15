@@ -16,9 +16,14 @@ CREATE TABLE IF NOT EXISTS admins (
   password_hash TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   tts_enabled INTEGER,
+  tts_provider TEXT NOT NULL DEFAULT 'edge',
   tts_voice TEXT NOT NULL DEFAULT 'th-TH-NiwatNeural',
   tts_rate TEXT NOT NULL DEFAULT '+0%',
   tts_pitch TEXT NOT NULL DEFAULT '+0Hz',
+  tts_external_url TEXT NOT NULL DEFAULT '',
+  tts_external_token TEXT NOT NULL DEFAULT '',
+  tts_external_voice TEXT NOT NULL DEFAULT 'm_young_clear',
+  tts_external_speed REAL NOT NULL DEFAULT 1.0,
   filter_enabled INTEGER NOT NULL DEFAULT 1,
   filter_words TEXT NOT NULL DEFAULT '',
   filter_action TEXT NOT NULL DEFAULT 'censor',
@@ -30,7 +35,14 @@ CREATE TABLE IF NOT EXISTS admins (
   theme_accent TEXT NOT NULL DEFAULT 'blue',
   site_title TEXT NOT NULL DEFAULT '',
   header_title TEXT NOT NULL DEFAULT '',
-  header_subtitle TEXT NOT NULL DEFAULT ''
+  header_subtitle TEXT NOT NULL DEFAULT '',
+  slip_provider TEXT NOT NULL DEFAULT 'slip2sure',
+  slip_api_key TEXT NOT NULL DEFAULT '',
+  slip_branch_id TEXT NOT NULL DEFAULT '',
+  slip_custom_bank_url TEXT NOT NULL DEFAULT '',
+  slip_custom_truemoney_url TEXT NOT NULL DEFAULT '',
+  slip_custom_header TEXT NOT NULL DEFAULT 'x-api-key',
+  slip_custom_field TEXT NOT NULL DEFAULT 'image'
 );
 
 CREATE TABLE IF NOT EXISTS subathon_state (

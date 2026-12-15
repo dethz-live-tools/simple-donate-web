@@ -59,12 +59,90 @@ const VERSION_MS_GEC = '1-155.0.4283.45'
 const WSS_URL =
   'wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1'
 
+export type TtsProvider = 'edge' | 'external'
+
 export type EdgeTtsOptions = {
   voice?: string
   rate?: string
   pitch?: string
   volume?: string
   timeoutMs?: number
+}
+
+export type ExternalTtsOptions = {
+  url: string
+  token?: string
+  voice?: string
+  speed?: number
+  timeoutMs?: number
+}
+
+export type TtsSynthesizeOptions = {
+  provider?: TtsProvider
+  voice?: string
+  rate?: string
+  pitch?: string
+  externalUrl?: string
+  externalToken?: string
+  externalVoice?: string
+  externalSpeed?: number
+  timeoutMs?: number
+}
+
+const MAX_EXTERNAL_TTS_BYTES = 4 * 1024 * 1024
+
+export function normalizeTtsProvider(raw: unknown): TtsProvider {
+  return raw === 'external' ? 'external' : 'edge'
+}
+
+export function normalizeExternalTtsUrl(raw: unknown): string {
+  const s = String(raw ?? '')
+    .trim()
+    .slice(0, 512)
+  if (!s) return ''
+  try {
+    const u = new URL(s)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : ''
+  } catch {
+    return ''
+  }
+}
+
+export function normalizeExternalTtsVoice(raw: unknown): string {
+  const s = String(raw ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, 120)
+  return s || 'm_young_clear'
+}
+
+export function normalizeExternalTtsSpeed(raw: unknown): number {
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return 1.0
+  return Math.round(Math.max(0.25, Math.min(4.0, n)) * 100) / 100
+}
+
+function readWavSampleRate(bytes: Uint8Array): number {
+  if (
+    bytes.length >= 44 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x41 &&
+    bytes[10] === 0x56 &&
+    bytes[11] === 0x45
+  ) {
+    const rate = new DataView(
+      bytes.buffer,
+      bytes.byteOffset,
+      bytes.byteLength,
+    ).getUint32(24, true)
+    if (rate >= 8000 && rate <= 192000) return rate
+  }
+  return 24000
 }
 
 export async function generateSecMsGec(
@@ -460,4 +538,155 @@ export async function generateEdgeTTS(
     }
     return { sampleRate: 24000 }
   }
+}
+
+export async function synthesizeExternalTTS(
+  text: string,
+  options: ExternalTtsOptions,
+): Promise<{
+  audio: Uint8Array
+  audioBase64: string
+  sampleRate: number
+  mimeType: string
+}> {
+  const cleanSpokenText = String(text || '')
+    .replace(/[*＊]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!cleanSpokenText) {
+    return {
+      audio: new Uint8Array(0),
+      audioBase64: '',
+      sampleRate: 24000,
+      mimeType: 'audio/wav',
+    }
+  }
+
+  const url = normalizeExternalTtsUrl(options.url)
+  if (!url) throw new Error('External TTS URL is required')
+
+  const voice = normalizeExternalTtsVoice(options.voice)
+  const speed = normalizeExternalTtsSpeed(options.speed)
+  const token = String(options.token || '').trim()
+  const timeoutMs = options.timeoutMs || 15000
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'audio/*, application/octet-stream',
+  }
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ text: cleanSpokenText, voice, speed }),
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (!res.ok) {
+    throw new Error(`External TTS HTTP ${res.status}`)
+  }
+
+  const chunks: Uint8Array[] = []
+  let total = 0
+  if (res.body) {
+    const reader = res.body.getReader()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value.byteLength > 0) {
+        total += value.byteLength
+        if (total > MAX_EXTERNAL_TTS_BYTES) {
+          await reader.cancel().catch(() => {})
+          throw new Error('External TTS audio exceeds size limit')
+        }
+        chunks.push(value)
+      }
+    }
+  } else {
+    const ab = await res.arrayBuffer()
+    if (ab.byteLength > MAX_EXTERNAL_TTS_BYTES) {
+      throw new Error('External TTS audio exceeds size limit')
+    }
+    if (ab.byteLength > 0) chunks.push(new Uint8Array(ab))
+  }
+
+  const audio = concatChunks(chunks)
+  if (audio.length === 0) {
+    throw new Error('External TTS returned empty audio')
+  }
+
+  const rawContentType = res.headers
+    .get('content-type')
+    ?.split(';')[0]
+    ?.trim()
+    .toLowerCase()
+  const mimeType =
+    rawContentType && rawContentType.startsWith('audio/')
+      ? rawContentType
+      : 'audio/wav'
+
+  return {
+    audio,
+    audioBase64: uint8ArrayToBase64(audio),
+    sampleRate: readWavSampleRate(audio),
+    mimeType,
+  }
+}
+
+export async function synthesizeTTS(
+  text: string,
+  options: TtsSynthesizeOptions = {},
+): Promise<{
+  audio: Uint8Array
+  audioBase64: string
+  sampleRate: number
+  mimeType: string
+}> {
+  if (normalizeTtsProvider(options.provider) === 'external') {
+    return synthesizeExternalTTS(text, {
+      url: options.externalUrl || '',
+      token: options.externalToken,
+      voice: options.externalVoice,
+      speed: options.externalSpeed,
+      timeoutMs: options.timeoutMs,
+    })
+  }
+  return synthesizeEdgeTTS(text, {
+    voice: options.voice,
+    rate: options.rate,
+    pitch: options.pitch,
+    timeoutMs: options.timeoutMs,
+  })
+}
+
+export async function generateTTS(
+  text: string,
+  options: TtsSynthesizeOptions = {},
+): Promise<{ audioBase64?: string; sampleRate: number; mimeType?: string }> {
+  if (!text || !text.trim()) return { sampleRate: 24000 }
+  if (normalizeTtsProvider(options.provider) === 'external') {
+    try {
+      const res = await synthesizeExternalTTS(text, {
+        url: options.externalUrl || '',
+        token: options.externalToken,
+        voice: options.externalVoice,
+        speed: options.externalSpeed,
+        timeoutMs: options.timeoutMs,
+      })
+      return {
+        audioBase64: res.audioBase64,
+        sampleRate: res.sampleRate,
+        mimeType: res.mimeType,
+      }
+    } catch (err: any) {
+      console.warn('External TTS failed:', err?.message || err)
+      return { sampleRate: 24000 }
+    }
+  }
+  return generateEdgeTTS(text, {
+    voice: options.voice,
+    rate: options.rate,
+    pitch: options.pitch,
+    timeoutMs: options.timeoutMs,
+  })
 }

@@ -11,6 +11,7 @@ import {
   completeDonateSession,
   getDonateSessionMeta,
   getDonateSessionSlip,
+  getSlipVerifyConfig,
   insertDonation,
   upsertDonateSession,
 } from '../db/queries'
@@ -26,7 +27,7 @@ import { filterWordContent } from '../services/filter'
 import { getRequestLocale, json } from '../core/http'
 import { readJson } from '../../lib/json'
 import { isSupportedSlipImageBytes, verifySlip } from '../services/slip2sure'
-import { generateEdgeTTS } from '../services/tts'
+import { generateTTS } from '../services/tts'
 
 const inflightRefs = new Set<string>()
 
@@ -320,7 +321,8 @@ export async function handleDonatePost(
     }
   }
 
-  const verified = await verifySlip(form, cfg, db, locale)
+  const slipConfig = await getSlipVerifyConfig(db)
+  const verified = await verifySlip(form, cfg, db, locale, slipConfig)
   if (!verified.ok) {
     return json(
       { ok: false, code: verified.code, error: verified.error },
@@ -363,12 +365,8 @@ export async function handleDonatePost(
       ? `${t(locale, 'speech_donation', { donor: speechDonor, amount: verified.amount, message: ' ' + speechMsg })}`
       : `${t(locale, 'speech_donation', { donor: speechDonor, amount: verified.amount, message: '' })}`
     const tts = ttsActive
-      ? await generateEdgeTTS(speechText, {
-          voice: ttsConfig.voice,
-          rate: ttsConfig.rate,
-          pitch: ttsConfig.pitch,
-        })
-      : { sampleRate: 0 }
+      ? await generateTTS(speechText, ttsConfig)
+      : { sampleRate: 24000 }
 
     const ev: DonateEvent = {
       id: crypto.randomUUID(),
@@ -461,8 +459,13 @@ export async function handleDonateTestPost(
     ? `${t(locale, 'speech_donation', { donor: speechDonor, amount, message: ' ' + speechMsg })}`
     : `${t(locale, 'speech_donation', { donor: speechDonor, amount, message: '' })}`
   const tts = ttsEnabled
-    ? await generateEdgeTTS(speechText, { voice, rate, pitch })
-    : { sampleRate: 0 }
+    ? await generateTTS(speechText, {
+        ...ttsConfig,
+        voice,
+        rate,
+        pitch,
+      })
+    : { sampleRate: 24000 }
 
   const ev: DonateEvent = {
     id: crypto.randomUUID(),

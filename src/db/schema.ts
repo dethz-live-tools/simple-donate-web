@@ -32,9 +32,16 @@ export const admins = sqliteTable(
     passwordHash: text('password_hash').notNull(),
     createdAt: integer('created_at').notNull(),
     ttsEnabled: integer('tts_enabled', { mode: 'boolean' }),
+    ttsProvider: text('tts_provider').notNull().default('edge'),
     ttsVoice: text('tts_voice').notNull().default('th-TH-NiwatNeural'),
     ttsRate: text('tts_rate').notNull().default('+0%'),
     ttsPitch: text('tts_pitch').notNull().default('+0Hz'),
+    ttsExternalUrl: text('tts_external_url').notNull().default(''),
+    ttsExternalToken: text('tts_external_token').notNull().default(''),
+    ttsExternalVoice: text('tts_external_voice')
+      .notNull()
+      .default('m_young_clear'),
+    ttsExternalSpeed: real('tts_external_speed').notNull().default(1.0),
     filterEnabled: integer('filter_enabled', { mode: 'boolean' })
       .notNull()
       .default(true),
@@ -53,6 +60,17 @@ export const admins = sqliteTable(
     siteTitle: text('site_title').notNull().default(''),
     headerTitle: text('header_title').notNull().default(''),
     headerSubtitle: text('header_subtitle').notNull().default(''),
+    slipProvider: text('slip_provider').notNull().default('slip2sure'),
+    slipApiKey: text('slip_api_key').notNull().default(''),
+    slipBranchId: text('slip_branch_id').notNull().default(''),
+    slipCustomBankUrl: text('slip_custom_bank_url').notNull().default(''),
+    slipCustomTrueMoneyUrl: text('slip_custom_truemoney_url')
+      .notNull()
+      .default(''),
+    slipCustomHeader: text('slip_custom_header')
+      .notNull()
+      .default('x-api-key'),
+    slipCustomField: text('slip_custom_field').notNull().default('image'),
   },
   (t) => [check('admins_id_is_1', sql`${t.id} = 1`)],
 )

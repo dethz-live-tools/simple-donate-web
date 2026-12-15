@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { getDb } from '../../db/client'
-import { formatDateKey, formatTimeInTz, resolveTimezone } from '../core/config'
+import { formatDateKey, formatTimeInTz, getConfig, resolveTimezone } from '../core/config'
 import type { Bindings } from '../core/config'
 import {
   addDiscordWhitelist,
@@ -15,6 +15,7 @@ import {
   getAdmin,
   getDiscordWhitelistEntry,
   getDonationStats,
+  getSlipVerifyConfig,
   getSubathonState,
   isDiscordWhitelisted,
   listAllNonTestDonations,
@@ -24,10 +25,13 @@ import {
   removeDiscordWhitelist,
   saveAdminDiscord,
   setApiEnabled,
+  setSlipVerifyConfig,
+  toPublicSlipVerifySettings,
+  toPublicTtsSettings,
   updateAdmin,
   updateDiscordWhitelistEntry,
 } from '../db/queries'
-import type { DiscordPermission } from '../db/queries'
+import type { DiscordPermission, SlipProvider } from '../db/queries'
 import { getRuntimeEnv } from '../core/env'
 import { readJson } from '../../lib/json'
 import {
@@ -53,7 +57,21 @@ import {
   redirectResponse,
   serializeCookie,
 } from '../core/http'
-import { EDGE_TTS_VOICES } from '../services/tts'
+import {
+  EDGE_TTS_VOICES,
+  normalizeExternalTtsSpeed,
+  normalizeExternalTtsUrl,
+  normalizeExternalTtsVoice,
+  normalizeTtsProvider,
+} from '../services/tts'
+import {
+  normalizeSlipBranchId,
+  normalizeSlipFieldName,
+  normalizeSlipHeaderName,
+  normalizeSlipProvider,
+  normalizeSlipUrl,
+  SLIP_PROVIDERS,
+} from '../services/slip2sure'
 
 const COOKIE_NAME = 'dash_token'
 const REFRESH_COOKIE_NAME = 'dash_refresh'
@@ -718,7 +736,11 @@ export async function handleManageTtsGet(
   const authErr = await requireApiPermission(request, runtimeEnv)
   if (authErr) return authErr
   const ttsConfig = await resolveTtsConfig(runtimeEnv)
-  return json({ ok: true, ...ttsConfig, voices: EDGE_TTS_VOICES })
+  return json({
+    ok: true,
+    ...toPublicTtsSettings(ttsConfig),
+    voices: EDGE_TTS_VOICES,
+  })
 }
 
 export async function handleManageTtsPut(
@@ -730,19 +752,54 @@ export async function handleManageTtsPut(
   if (authErr) return authErr
   const body = await readJson(request)
   const current = await resolveTtsConfig(runtimeEnv)
+  if (
+    typeof body.externalUrl === 'string' &&
+    body.externalUrl.trim() &&
+    !normalizeExternalTtsUrl(body.externalUrl)
+  ) {
+    return json({ ok: false, error: 'INVALID_TTS_URL' }, 400)
+  }
   const nextEnabled =
     typeof body.enabled === 'boolean' ? body.enabled : current.enabled
+  const provider =
+    body.provider !== undefined
+      ? normalizeTtsProvider(body.provider)
+      : current.provider
   const voice =
     typeof body.voice === 'string' && body.voice ? body.voice : current.voice
   const rate = typeof body.rate === 'string' ? body.rate : current.rate
   const pitch = typeof body.pitch === 'string' ? body.pitch : current.pitch
+  const externalUrl =
+    typeof body.externalUrl === 'string'
+      ? normalizeExternalTtsUrl(body.externalUrl)
+      : current.externalUrl
+  const externalVoice =
+    typeof body.externalVoice === 'string' && body.externalVoice.trim()
+      ? normalizeExternalTtsVoice(body.externalVoice)
+      : current.externalVoice
+  const externalSpeed =
+    body.externalSpeed !== undefined
+      ? normalizeExternalTtsSpeed(body.externalSpeed)
+      : current.externalSpeed
   const updated = await updateTtsConfig(runtimeEnv, {
     enabled: nextEnabled,
+    provider,
     voice,
     rate,
     pitch,
+    externalUrl,
+    ...(typeof body.externalToken === 'string' && body.externalToken.trim()
+      ? { externalToken: body.externalToken.trim() }
+      : {}),
+    ...(body.clearExternalToken === true ? { clearExternalToken: true } : {}),
+    externalVoice,
+    externalSpeed,
   })
-  return json({ ok: true, ...updated, overlayStatus: getOverlayStatus() })
+  return json({
+    ok: true,
+    ...toPublicTtsSettings(updated),
+    overlayStatus: getOverlayStatus(),
+  })
 }
 
 export async function handleManageFilterGet(
@@ -786,6 +843,105 @@ export async function handleManageFilterPut(
     ...updated,
     defaultCount: DEFAULT_BLOCKED_WORDS.length,
     overlayStatus: getOverlayStatus(),
+  })
+}
+
+export async function handleManageSlipGet(
+  request: Request,
+  env?: Bindings,
+): Promise<Response> {
+  const runtimeEnv = env ?? getRuntimeEnv()
+  const authErr = await requireApiPermission(request, runtimeEnv)
+  if (authErr) return authErr
+  const dbCfg = await getSlipVerifyConfig(getDb(runtimeEnv))
+  const envKey = getConfig(runtimeEnv).s2sKey
+  return json({
+    ok: true,
+    ...toPublicSlipVerifySettings(dbCfg, envKey),
+  })
+}
+
+export async function handleManageSlipPut(
+  request: Request,
+  env?: Bindings,
+): Promise<Response> {
+  const runtimeEnv = env ?? getRuntimeEnv()
+  const authErr = await requireApiPermission(request, runtimeEnv, 'config')
+  if (authErr) return authErr
+  const body = await readJson(request)
+  if (
+    body.provider !== undefined &&
+    (typeof body.provider !== 'string' ||
+      !SLIP_PROVIDERS.includes(
+        body.provider.trim().toLowerCase() as SlipProvider,
+      ))
+  ) {
+    return json({ ok: false, error: 'INVALID_SLIP_PROVIDER' }, 400)
+  }
+  if (
+    typeof body.branchId === 'string' &&
+    body.branchId.trim() &&
+    !normalizeSlipBranchId(body.branchId)
+  ) {
+    return json({ ok: false, error: 'INVALID_BRANCH_ID' }, 400)
+  }
+  if (
+    typeof body.customBankUrl === 'string' &&
+    body.customBankUrl.trim() &&
+    !normalizeSlipUrl(body.customBankUrl)
+  ) {
+    return json({ ok: false, error: 'INVALID_SLIP_URL' }, 400)
+  }
+  if (
+    typeof body.customTrueMoneyUrl === 'string' &&
+    body.customTrueMoneyUrl.trim() &&
+    !normalizeSlipUrl(body.customTrueMoneyUrl)
+  ) {
+    return json({ ok: false, error: 'INVALID_SLIP_URL' }, 400)
+  }
+  if (
+    typeof body.customHeader === 'string' &&
+    body.customHeader.trim() &&
+    !normalizeSlipHeaderName(body.customHeader)
+  ) {
+    return json({ ok: false, error: 'INVALID_SLIP_HEADER' }, 400)
+  }
+  if (
+    typeof body.customField === 'string' &&
+    body.customField.trim() &&
+    !normalizeSlipFieldName(body.customField)
+  ) {
+    return json({ ok: false, error: 'INVALID_SLIP_FIELD' }, 400)
+  }
+
+  const updated = await setSlipVerifyConfig(getDb(runtimeEnv), {
+    ...(body.provider !== undefined
+      ? { provider: normalizeSlipProvider(body.provider) }
+      : {}),
+    ...(typeof body.apiKey === 'string' && body.apiKey.trim()
+      ? { apiKey: body.apiKey.trim() }
+      : {}),
+    ...(body.clearApiKey === true ? { clearApiKey: true } : {}),
+    ...(typeof body.branchId === 'string'
+      ? { branchId: normalizeSlipBranchId(body.branchId) }
+      : {}),
+    ...(typeof body.customBankUrl === 'string'
+      ? { customBankUrl: normalizeSlipUrl(body.customBankUrl) }
+      : {}),
+    ...(typeof body.customTrueMoneyUrl === 'string'
+      ? { customTrueMoneyUrl: normalizeSlipUrl(body.customTrueMoneyUrl) }
+      : {}),
+    ...(typeof body.customHeader === 'string'
+      ? { customHeader: normalizeSlipHeaderName(body.customHeader) || 'x-api-key' }
+      : {}),
+    ...(typeof body.customField === 'string'
+      ? { customField: normalizeSlipFieldName(body.customField) || 'image' }
+      : {}),
+  })
+
+  return json({
+    ok: true,
+    ...toPublicSlipVerifySettings(updated, getConfig(runtimeEnv).s2sKey),
   })
 }
 

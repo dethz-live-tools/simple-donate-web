@@ -9,27 +9,32 @@ import {
   getEnvAllowedDiscordIds,
   getTikTokWebhookKey,
 } from '../handlers/auth'
-import { getPublicDonateConfig, resolveTimezone } from '../core/config'
+import { getConfig, getPublicDonateConfig, resolveTimezone } from '../core/config'
 import {
   aggregateDailyDonations,
   getAdmin,
   getLeaderboard,
+  getSlipVerifyConfig,
   getSubathonState,
   listAllNonTestDonations,
-  listDiscordWhitelist
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
+  listDiscordWhitelist,
+  toPublicSlipVerifySettings,
+  toPublicTtsSettings,
 } from '../db/queries'
-import type {CatppuccinAccent, CatppuccinFlavor, DailyDonationSummary, DiscordPermission, DiscordWhitelistEntry, FilterSettings, HeaderSettings, LeaderboardEntry, SubathonState, ThemeSettings, TtsSettings} from '../db/queries';
+import type {
+  CatppuccinAccent,
+  CatppuccinFlavor,
+  DailyDonationSummary,
+  DiscordPermission,
+  DiscordWhitelistEntry,
+  FilterSettings,
+  HeaderSettings,
+  LeaderboardEntry,
+  PublicSlipVerifySettings,
+  PublicTtsSettings,
+  SubathonState,
+  ThemeSettings,
+} from '../db/queries'
 import { getRuntimeEnv } from '../core/env'
 import {
   getOverlayStatus,
@@ -188,7 +193,8 @@ export const getDashboardPageData = createServerFn({ method: 'GET' })
 export type ConfigLoaderData = {
   overlayStatus: OverlayStatus
   filterConfig: FilterSettings
-  ttsConfig: TtsSettings
+  ttsConfig: PublicTtsSettings
+  slipConfig: PublicSlipVerifySettings
   headerConfig: HeaderSettings
   themeConfig: ThemeSettings
   permissions: DiscordPermission[]
@@ -205,18 +211,23 @@ export const getConfigPageData = createServerFn({ method: 'GET' }).handler(
       if (!guard.ok) throw redirect({ href: guard.redirectTo })
 
       const lang = getRequestLocale(request, env)
-      const [ttsConfig, filterConfig, , themeConfig, headerConfig] =
+      const [ttsConfig, filterConfig, , themeConfig, headerConfig, slipConfig] =
         await Promise.all([
           resolveTtsConfig(env),
           resolveFilterConfig(env),
           resolveDonateEnabled(env),
           resolveThemeConfig(env),
           resolveHeaderConfig(env),
+          getSlipVerifyConfig(getDb(env)),
         ])
       return {
         overlayStatus: getOverlayStatus(),
         filterConfig,
-        ttsConfig,
+        ttsConfig: toPublicTtsSettings(ttsConfig),
+        slipConfig: toPublicSlipVerifySettings(
+          slipConfig,
+          getConfig(env).s2sKey,
+        ),
         headerConfig,
         themeConfig,
         permissions: guard.permissions,

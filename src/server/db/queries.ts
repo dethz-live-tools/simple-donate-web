@@ -27,9 +27,37 @@ import type {
   ThemeSettings,
 } from '../../lib/theme'
 import type { DonateEvent } from '../handlers/events'
-import { normalizeTtsOptions } from '../services/tts'
+import {
+  normalizeExternalTtsSpeed,
+  normalizeExternalTtsUrl,
+  normalizeExternalTtsVoice,
+  normalizeTtsOptions,
+  normalizeTtsProvider,
+} from '../services/tts'
+import type { TtsProvider } from '../services/tts'
+import {
+  DEFAULT_SLIP_VERIFY_SETTINGS,
+  normalizeSlipBranchId,
+  normalizeSlipFieldName,
+  normalizeSlipHeaderName,
+  normalizeSlipProvider,
+  normalizeSlipUrl,
+  toPublicSlipVerifySettings,
+} from '../services/slip2sure'
+import type {
+  PublicSlipVerifySettings,
+  SlipProvider,
+  SlipVerifySettings,
+} from '../services/slip2sure'
 
-export type { AppDatabase }
+export type {
+  AppDatabase,
+  PublicSlipVerifySettings,
+  SlipProvider,
+  SlipVerifySettings,
+  TtsProvider,
+}
+export { toPublicSlipVerifySettings }
 
 export type AdminRecord = {
   username: string
@@ -109,9 +137,14 @@ function ensureSchema(db: AppDatabase): Promise<void> {
           password_hash text not null,
           created_at integer not null,
           tts_enabled integer,
+          tts_provider text not null default 'edge',
           tts_voice text not null default 'th-TH-NiwatNeural',
           tts_rate text not null default '+0%',
           tts_pitch text not null default '+0Hz',
+          tts_external_url text not null default '',
+          tts_external_token text not null default '',
+          tts_external_voice text not null default 'm_young_clear',
+          tts_external_speed real not null default 1.0,
           filter_enabled integer not null default 1,
           filter_words text not null default '',
           filter_action text not null default 'censor',
@@ -123,9 +156,51 @@ function ensureSchema(db: AppDatabase): Promise<void> {
           theme_accent text not null default 'blue',
           site_title text not null default '',
           header_title text not null default '',
-          header_subtitle text not null default ''
+          header_subtitle text not null default '',
+          slip_provider text not null default 'slip2sure',
+          slip_api_key text not null default '',
+          slip_branch_id text not null default '',
+          slip_custom_bank_url text not null default '',
+          slip_custom_truemoney_url text not null default '',
+          slip_custom_header text not null default 'x-api-key',
+          slip_custom_field text not null default 'image'
         )`,
       )
+      await db
+        .execute(
+          sql`alter table admins add column slip_provider text not null default 'slip2sure'`,
+        )
+        .catch(() => {})
+      await db
+        .execute(
+          sql`alter table admins add column slip_api_key text not null default ''`,
+        )
+        .catch(() => {})
+      await db
+        .execute(
+          sql`alter table admins add column slip_branch_id text not null default ''`,
+        )
+        .catch(() => {})
+      await db
+        .execute(
+          sql`alter table admins add column slip_custom_bank_url text not null default ''`,
+        )
+        .catch(() => {})
+      await db
+        .execute(
+          sql`alter table admins add column slip_custom_truemoney_url text not null default ''`,
+        )
+        .catch(() => {})
+      await db
+        .execute(
+          sql`alter table admins add column slip_custom_header text not null default 'x-api-key'`,
+        )
+        .catch(() => {})
+      await db
+        .execute(
+          sql`alter table admins add column slip_custom_field text not null default 'image'`,
+        )
+        .catch(() => {})
       await db
         .execute(
           sql`alter table admins add column donate_enabled integer not null default 0`,
@@ -154,6 +229,31 @@ function ensureSchema(db: AppDatabase): Promise<void> {
       await db
         .execute(
           sql`alter table admins add column header_subtitle text not null default ''`,
+        )
+        .catch(() => {})
+      await db
+        .execute(
+          sql`alter table admins add column tts_provider text not null default 'edge'`,
+        )
+        .catch(() => {})
+      await db
+        .execute(
+          sql`alter table admins add column tts_external_url text not null default ''`,
+        )
+        .catch(() => {})
+      await db
+        .execute(
+          sql`alter table admins add column tts_external_token text not null default ''`,
+        )
+        .catch(() => {})
+      await db
+        .execute(
+          sql`alter table admins add column tts_external_voice text not null default 'm_young_clear'`,
+        )
+        .catch(() => {})
+      await db
+        .execute(
+          sql`alter table admins add column tts_external_speed real not null default 1.0`,
         )
         .catch(() => {})
       await db.execute(
@@ -275,9 +375,23 @@ export async function setFilterConfig(
 
 export type TtsSettings = {
   enabled: boolean
+  provider: TtsProvider
   voice: string
   rate: string
   pitch: string
+  externalUrl: string
+  externalToken: string
+  externalVoice: string
+  externalSpeed: number
+}
+
+export type PublicTtsSettings = Omit<TtsSettings, 'externalToken'> & {
+  hasExternalToken: boolean
+}
+
+export function toPublicTtsSettings(cfg: TtsSettings): PublicTtsSettings {
+  const { externalToken, ...rest } = cfg
+  return { ...rest, hasExternalToken: Boolean(externalToken) }
 }
 
 export async function getTtsConfig(
@@ -286,9 +400,14 @@ export async function getTtsConfig(
 ): Promise<TtsSettings> {
   const def: TtsSettings = {
     enabled: fallbackEnabled,
+    provider: 'edge',
     voice: 'th-TH-NiwatNeural',
     rate: '+0%',
     pitch: '+0Hz',
+    externalUrl: '',
+    externalToken: '',
+    externalVoice: 'm_young_clear',
+    externalSpeed: 1.0,
   }
   await ensureSchema(db)
   const rows = await db.select().from(admins).where(eq(admins.id, 1)).limit(1)
@@ -296,15 +415,20 @@ export async function getTtsConfig(
   const row = rows[0]
   return {
     enabled: bool(row.ttsEnabled, fallbackEnabled),
+    provider: normalizeTtsProvider(row.ttsProvider),
     voice: str(row.ttsVoice) || 'th-TH-NiwatNeural',
     rate: str(row.ttsRate) || '+0%',
     pitch: str(row.ttsPitch) || '+0Hz',
+    externalUrl: normalizeExternalTtsUrl(row.ttsExternalUrl),
+    externalToken: str(row.ttsExternalToken).trim(),
+    externalVoice: normalizeExternalTtsVoice(row.ttsExternalVoice),
+    externalSpeed: normalizeExternalTtsSpeed(row.ttsExternalSpeed),
   }
 }
 
 export async function setTtsConfig(
   db: AppDatabase,
-  config: Partial<TtsSettings>,
+  config: Partial<TtsSettings> & { clearExternalToken?: boolean },
 ): Promise<TtsSettings> {
   const current = await getTtsConfig(db)
   const normalized = normalizeTtsOptions({
@@ -315,18 +439,45 @@ export async function setTtsConfig(
     rate: typeof config.rate === 'string' ? config.rate : current.rate,
     pitch: typeof config.pitch === 'string' ? config.pitch : current.pitch,
   })
+  const nextToken = config.clearExternalToken
+    ? ''
+    : typeof config.externalToken === 'string' && config.externalToken.trim()
+      ? config.externalToken.trim()
+      : current.externalToken
   const updated: TtsSettings = {
     enabled:
       typeof config.enabled === 'boolean' ? config.enabled : current.enabled,
+    provider:
+      config.provider !== undefined
+        ? normalizeTtsProvider(config.provider)
+        : current.provider,
     ...normalized,
+    externalUrl:
+      typeof config.externalUrl === 'string'
+        ? normalizeExternalTtsUrl(config.externalUrl)
+        : current.externalUrl,
+    externalToken: nextToken,
+    externalVoice:
+      typeof config.externalVoice === 'string' && config.externalVoice.trim()
+        ? normalizeExternalTtsVoice(config.externalVoice)
+        : current.externalVoice,
+    externalSpeed:
+      config.externalSpeed !== undefined
+        ? normalizeExternalTtsSpeed(config.externalSpeed)
+        : current.externalSpeed,
   }
   await db
     .update(admins)
     .set({
       ttsEnabled: updated.enabled,
+      ttsProvider: updated.provider,
       ttsVoice: updated.voice,
       ttsRate: updated.rate,
       ttsPitch: updated.pitch,
+      ttsExternalUrl: updated.externalUrl,
+      ttsExternalToken: updated.externalToken,
+      ttsExternalVoice: updated.externalVoice,
+      ttsExternalSpeed: updated.externalSpeed,
     })
     .where(eq(admins.id, 1))
     .returning({ id: admins.id })
@@ -347,6 +498,83 @@ export async function setTtsSetting(
 ): Promise<boolean> {
   const updated = await setTtsConfig(db, { enabled })
   return updated.enabled
+}
+
+export async function getSlipVerifyConfig(
+  db: AppDatabase,
+): Promise<SlipVerifySettings> {
+  await ensureSchema(db)
+  const rows = await db.select().from(admins).where(eq(admins.id, 1)).limit(1)
+  if (rows.length === 0) return { ...DEFAULT_SLIP_VERIFY_SETTINGS }
+  const row = rows[0]
+  return {
+    provider: normalizeSlipProvider(row.slipProvider),
+    apiKey: str(row.slipApiKey).trim(),
+    branchId: normalizeSlipBranchId(row.slipBranchId),
+    customBankUrl: normalizeSlipUrl(row.slipCustomBankUrl),
+    customTrueMoneyUrl: normalizeSlipUrl(row.slipCustomTrueMoneyUrl),
+    customHeader:
+      normalizeSlipHeaderName(row.slipCustomHeader) ||
+      DEFAULT_SLIP_VERIFY_SETTINGS.customHeader,
+    customField:
+      normalizeSlipFieldName(row.slipCustomField) ||
+      DEFAULT_SLIP_VERIFY_SETTINGS.customField,
+  }
+}
+
+export async function setSlipVerifyConfig(
+  db: AppDatabase,
+  config: Partial<SlipVerifySettings> & { clearApiKey?: boolean },
+): Promise<SlipVerifySettings> {
+  const current = await getSlipVerifyConfig(db)
+  const nextApiKey = config.clearApiKey
+    ? ''
+    : typeof config.apiKey === 'string' && config.apiKey.trim()
+      ? config.apiKey.trim()
+      : current.apiKey
+  const updated: SlipVerifySettings = {
+    provider:
+      config.provider !== undefined
+        ? normalizeSlipProvider(config.provider)
+        : current.provider,
+    apiKey: nextApiKey,
+    branchId:
+      typeof config.branchId === 'string'
+        ? normalizeSlipBranchId(config.branchId)
+        : current.branchId,
+    customBankUrl:
+      typeof config.customBankUrl === 'string'
+        ? normalizeSlipUrl(config.customBankUrl)
+        : current.customBankUrl,
+    customTrueMoneyUrl:
+      typeof config.customTrueMoneyUrl === 'string'
+        ? normalizeSlipUrl(config.customTrueMoneyUrl)
+        : current.customTrueMoneyUrl,
+    customHeader:
+      typeof config.customHeader === 'string'
+        ? normalizeSlipHeaderName(config.customHeader) ||
+          DEFAULT_SLIP_VERIFY_SETTINGS.customHeader
+        : current.customHeader,
+    customField:
+      typeof config.customField === 'string'
+        ? normalizeSlipFieldName(config.customField) ||
+          DEFAULT_SLIP_VERIFY_SETTINGS.customField
+        : current.customField,
+  }
+  await db
+    .update(admins)
+    .set({
+      slipProvider: updated.provider,
+      slipApiKey: updated.apiKey,
+      slipBranchId: updated.branchId,
+      slipCustomBankUrl: updated.customBankUrl,
+      slipCustomTrueMoneyUrl: updated.customTrueMoneyUrl,
+      slipCustomHeader: updated.customHeader,
+      slipCustomField: updated.customField,
+    })
+    .where(eq(admins.id, 1))
+    .returning({ id: admins.id })
+  return updated
 }
 
 export async function getAdmin(db: AppDatabase): Promise<AdminRecord | null> {
@@ -520,9 +748,14 @@ export async function getAdminOverlaySettings(
     },
     tts: {
       enabled: row ? bool(row.ttsEnabled, fallbackTtsEnabled) : fallbackTtsEnabled,
+      provider: normalizeTtsProvider(row?.ttsProvider),
       voice: (row ? str(row.ttsVoice) : '') || 'th-TH-NiwatNeural',
       rate: (row ? str(row.ttsRate) : '') || '+0%',
       pitch: (row ? str(row.ttsPitch) : '') || '+0Hz',
+      externalUrl: row ? normalizeExternalTtsUrl(row.ttsExternalUrl) : '',
+      externalToken: row ? str(row.ttsExternalToken).trim() : '',
+      externalVoice: normalizeExternalTtsVoice(row?.ttsExternalVoice),
+      externalSpeed: normalizeExternalTtsSpeed(row?.ttsExternalSpeed),
     },
     filter: {
       enabled: row ? bool(row.filterEnabled, true) : true,
@@ -852,7 +1085,10 @@ export async function insertDonation(
         type: ev.type || 'bank-image',
         transRef: ev.transRef,
         createdAt: ev.createdAt,
-        audioBase64: ev.audioBase64 || null,
+        audioBase64:
+          ev.audioBase64 && ev.audioBase64.length <= 700_000
+            ? ev.audioBase64
+            : null,
         sampleRate: ev.ttsEnabled === false ? 0 : ev.sampleRate || 24000,
       })
       .onConflictDoNothing()

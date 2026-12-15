@@ -5,12 +5,13 @@ Configured via `cloudflare.config.ts` (`entrypoint: './src/server.ts'`).
 ## 1. Public Vars & Secrets
 
 - Copy `cloudflare.vars.example.json` to `cloudflare.vars.json` (gitignored) for non-secret Worker vars (`ACCOUNT_NAME`, `PROMPTPAY_ID`, `TURNSTILE_SITE_KEY`, `DISCORD_CLIENT_ID`, `DISCORD_ALLOWED_USER_IDS`, `TIMEZONE`, etc.).
-- Set required secrets (`DISCORD_CLIENT_SECRET`, `SESSION_SECRET`, `SLIP2SURE_API_KEY`, `TURNSTILE_SECRET_KEY`) via Cloudflare Workers Dashboard, `bunx cf workers secrets put <NAME>`, or `bunx cf deploy --secrets-file <secrets-only-file>`.
+- Set required secrets (`DISCORD_CLIENT_SECRET`, `SESSION_SECRET`, `TURNSTILE_SECRET_KEY`) via Cloudflare Workers Dashboard, `bunx cf workers secrets put <NAME>`, or `bunx cf deploy --secrets-file <secrets-only-file>`.
+- Slip verification provider and API key are configured in `/dashboard/config` and stored in Cloudflare D1 (recommended: Slip2Sure — `https://slip2sure.com`; `SLIP2SURE_API_KEY` env secret remains an optional fallback).
   - Do **not** pass `.env.local` copied from `.env.example` to `--secrets-file`, because `.env.example` includes public keys and empty optional keys that collide with `cloudflare.vars.json`.
 
 ## 2. Database (Cloudflare D1)
 
-`DB` binding is configured in `cloudflare.config.ts`:
+Cloudflare deployment uses **Cloudflare D1** only (`DB` binding in `cloudflare.config.ts`). For PostgreSQL + Redis, see [Docker](deploy-docker.md).
 
 ```bash
 bunx cf d1 create --name donate-tanstack-db

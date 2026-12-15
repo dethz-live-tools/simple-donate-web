@@ -22,9 +22,14 @@ const {
   handleManageDonatePut,
   handleManageFilterPut,
   handleManageSetup,
+  handleManageSlipGet,
+  handleManageSlipPut,
+  handleManageTtsGet,
+  handleManageTtsPut,
 } = await import('../src/server/handlers/auth')
-const { handleDonatePost, handleDonateSessionPost } =
+const { handleDonatePost, handleDonateSessionPost, handleDonateTestPost } =
   await import('../src/server/handlers/donate')
+const { handleTtsPreview } = await import('../src/server/handlers/tts')
 const {
   handleEventsControl,
   handleEventsHeartbeat,
@@ -36,6 +41,9 @@ const { handleTikTokConfig, handleTikTokGiftWebhook } =
 const { verifyCsrf, withSecurityHeaders } =
   await import('../src/server/core/http')
 const { filterWordContent } = await import('../src/server/services/filter')
+const { verifySlip } = await import('../src/server/services/slip2sure')
+const { getConfig } = await import('../src/server/core/config')
+const { getDb } = await import('../src/db/client')
 const { buildPromptPayPayload } = await import('../src/lib/promptpay')
 crypto.getRandomValues = origGetRandomValues
 
@@ -575,7 +583,7 @@ describe('security regression suite', () => {
       | undefined
     expect(workerEnv?.DISCORD_CLIENT_SECRET).toEqual({ type: 'secret' })
     expect(workerEnv?.SESSION_SECRET).toEqual({ type: 'secret' })
-    expect(workerEnv?.SLIP2SURE_API_KEY).toEqual({ type: 'secret' })
+    expect(workerEnv?.SLIP2SURE_API_KEY).toBeUndefined()
     expect(workerEnv?.TURNSTILE_SECRET_KEY).toEqual({ type: 'secret' })
 
     const missingSecretRes = await handleDiscordLogin(
@@ -653,5 +661,507 @@ describe('security regression suite', () => {
     const statusRes = await handleEventsStatus(countedEnv as any)
     expect(statusRes.status).toBe(200)
     expect(prepareCalls).toBe(1)
+  })
+
+  test('supports external TTS provider selection, hides Bearer token, and streams binary audio', async () => {
+    const badUrlRes = await handleManageTtsPut(
+      new Request(`${ORIGIN}/api/manage/tts`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerBearer}`,
+        },
+        body: JSON.stringify({
+          provider: 'external',
+          externalUrl: 'javascript:alert(1)',
+        }),
+      }),
+      env as any,
+    )
+    expect(badUrlRes.status).toBe(400)
+    expect(((await badUrlRes.json()) as any).error).toBe('INVALID_TTS_URL')
+
+    const saveRes = await handleManageTtsPut(
+      new Request(`${ORIGIN}/api/manage/tts`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerBearer}`,
+        },
+        body: JSON.stringify({
+          enabled: true,
+          provider: 'external',
+          externalUrl: 'http://localhost:8000/api/tts',
+          externalToken: 'secret-tts-tok',
+          externalVoice: 'm_young_clear',
+          externalSpeed: 1.0,
+        }),
+      }),
+      env as any,
+    )
+    expect(saveRes.status).toBe(200)
+    const saveBody = (await saveRes.json()) as any
+    expect(saveBody.provider).toBe('external')
+    expect(saveBody.hasExternalToken).toBe(true)
+    expect(saveBody.externalToken).toBeUndefined()
+
+    const getRes = await handleManageTtsGet(
+      new Request(`${ORIGIN}/api/manage/tts`, {
+        headers: { Authorization: `Bearer ${ownerBearer}` },
+      }),
+      env as any,
+    )
+    expect(getRes.status).toBe(200)
+    const getBody = (await getRes.json()) as any
+    expect(getBody.provider).toBe('external')
+    expect(getBody.hasExternalToken).toBe(true)
+    expect(getBody.externalToken).toBeUndefined()
+
+    const pubStatusRes = await handleEventsStatus(env as any)
+    const pubStatusBody = (await pubStatusRes.json()) as any
+    expect(pubStatusBody.ttsProvider).toBe('external')
+    expect(pubStatusBody.externalUrl).toBeUndefined()
+    expect(pubStatusBody.externalToken).toBeUndefined()
+
+    const toggleOffRes = await handleManageTtsPut(
+      new Request(`${ORIGIN}/api/manage/tts`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerBearer}`,
+        },
+        body: JSON.stringify({ enabled: false }),
+      }),
+      env as any,
+    )
+    expect(toggleOffRes.status).toBe(200)
+    const toggleOffBody = (await toggleOffRes.json()) as any
+    expect(toggleOffBody.enabled).toBe(false)
+    expect(toggleOffBody.provider).toBe('external')
+    expect(toggleOffBody.hasExternalToken).toBe(true)
+    expect(toggleOffBody.externalVoice).toBe('m_young_clear')
+
+    const toggleOnRes = await handleManageTtsPut(
+      new Request(`${ORIGIN}/api/manage/tts`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerBearer}`,
+        },
+        body: JSON.stringify({ enabled: true }),
+      }),
+      env as any,
+    )
+    expect(toggleOnRes.status).toBe(200)
+
+    // Minimal valid 44-byte RIFF/WAVE header (24000 Hz)
+    const wavBytes = new Uint8Array(44)
+    wavBytes.set([0x52, 0x49, 0x46, 0x46], 0) // RIFF
+    wavBytes.set([0x57, 0x41, 0x56, 0x45], 8) // WAVE
+    new DataView(wavBytes.buffer).setUint32(24, 24000, true)
+
+    const origFetch = globalThis.fetch
+    const seenCalls: Array<{
+      url: string
+      method: string
+      auth: string | null
+      body: any
+    }> = []
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url === 'http://localhost:8000/api/tts') {
+        const headers = new Headers(init?.headers)
+        seenCalls.push({
+          url,
+          method: String(init?.method || 'GET'),
+          auth: headers.get('Authorization'),
+          body: JSON.parse(String(init?.body || '{}')),
+        })
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(wavBytes.subarray(0, 20))
+            controller.enqueue(wavBytes.subarray(20))
+            controller.close()
+          },
+        })
+        return new Response(stream, {
+          status: 200,
+          headers: { 'Content-Type': 'audio/wav' },
+        })
+      }
+      throw new Error(`Unexpected outbound fetch in test: ${url}`)
+    }) as typeof fetch
+
+    try {
+      const previewRes = await handleTtsPreview(
+        new Request(`${ORIGIN}/api/tts`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${ownerBearer}`,
+          },
+          body: JSON.stringify({
+            text: 'สวัสดีครับ วันนี้เรียก Grab ไปทำงาน',
+            provider: 'external',
+            voice: 'm_young_clear',
+            speed: 1.0,
+          }),
+        }),
+        env as any,
+      )
+      expect(previewRes.status).toBe(200)
+      expect(previewRes.headers.get('Content-Type')).toBe('audio/wav')
+      const previewBuf = new Uint8Array(await previewRes.arrayBuffer())
+      expect(previewBuf).toEqual(wavBytes)
+
+      const testRes = await handleDonateTestPost(
+        new Request(`${ORIGIN}/api/donate/test`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${ownerBearer}`,
+          },
+          body: JSON.stringify({
+            donor: 'TEST DONOR',
+            amount: 50,
+            message: 'Grab',
+          }),
+        }),
+        env as any,
+      )
+      expect(testRes.status).toBe(200)
+      const testBody = (await testRes.json()) as any
+      expect(typeof testBody.event?.audioBase64).toBe('string')
+      expect(testBody.event.audioBase64.length).toBeGreaterThan(0)
+      const decoded = Uint8Array.from(atob(testBody.event.audioBase64), (c) =>
+        c.charCodeAt(0),
+      )
+      expect(decoded).toEqual(wavBytes)
+
+      expect(seenCalls).toHaveLength(2)
+      expect(seenCalls[0].method).toBe('POST')
+      expect(seenCalls[0].auth).toBe('Bearer secret-tts-tok')
+      expect(seenCalls[0].body.voice).toBe('m_young_clear')
+      expect(seenCalls[0].body.speed).toBe(1)
+    } finally {
+      globalThis.fetch = origFetch
+    }
+  })
+
+  test('stores slip API key in DB, switches providers without leaking keys, and verifies all 5 providers', async () => {
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${ownerBearer}`,
+    }
+
+    const badProviderRes = await handleManageSlipPut(
+      new Request(`${ORIGIN}/api/manage/slip`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ provider: 'unknown_provider' }),
+      }),
+      env as any,
+    )
+    expect(badProviderRes.status).toBe(400)
+    expect(((await badProviderRes.json()) as any).error).toBe(
+      'INVALID_SLIP_PROVIDER',
+    )
+
+    const badBranchRes = await handleManageSlipPut(
+      new Request(`${ORIGIN}/api/manage/slip`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ provider: 'slipok', branchId: '../etc/passwd' }),
+      }),
+      env as any,
+    )
+    expect(badBranchRes.status).toBe(400)
+    expect(((await badBranchRes.json()) as any).error).toBe('INVALID_BRANCH_ID')
+
+    const badUrlRes = await handleManageSlipPut(
+      new Request(`${ORIGIN}/api/manage/slip`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          provider: 'custom',
+          customBankUrl: 'javascript:alert(1)',
+        }),
+      }),
+      env as any,
+    )
+    expect(badUrlRes.status).toBe(400)
+    expect(((await badUrlRes.json()) as any).error).toBe('INVALID_SLIP_URL')
+
+    const badHeaderRes = await handleManageSlipPut(
+      new Request(`${ORIGIN}/api/manage/slip`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          provider: 'custom',
+          customHeader: 'x-bad\nheader',
+        }),
+      }),
+      env as any,
+    )
+    expect(badHeaderRes.status).toBe(400)
+    expect(((await badHeaderRes.json()) as any).error).toBe(
+      'INVALID_SLIP_HEADER',
+    )
+
+    const badFieldRes = await handleManageSlipPut(
+      new Request(`${ORIGIN}/api/manage/slip`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          provider: 'custom',
+          customField: 'bad field!',
+        }),
+      }),
+      env as any,
+    )
+    expect(badFieldRes.status).toBe(400)
+    expect(((await badFieldRes.json()) as any).error).toBe(
+      'INVALID_SLIP_FIELD',
+    )
+
+    const saveS2sRes = await handleManageSlipPut(
+      new Request(`${ORIGIN}/api/manage/slip`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          provider: 'slip2sure',
+          apiKey: 'db-s2s-secret',
+        }),
+      }),
+      env as any,
+    )
+    expect(saveS2sRes.status).toBe(200)
+    const saveS2sBody = (await saveS2sRes.json()) as any
+    expect(saveS2sBody.provider).toBe('slip2sure')
+    expect(saveS2sBody.hasApiKey).toBe(true)
+    expect(saveS2sBody.hasEnvFallback).toBe(false)
+    expect(saveS2sBody.apiKey).toBeUndefined()
+
+    const getRes = await handleManageSlipGet(
+      new Request(`${ORIGIN}/api/manage/slip`, {
+        headers: { Authorization: `Bearer ${ownerBearer}` },
+      }),
+      env as any,
+    )
+    expect(getRes.status).toBe(200)
+    const getBody = (await getRes.json()) as any
+    expect(getBody.hasApiKey).toBe(true)
+    expect(getBody.apiKey).toBeUndefined()
+
+    // Switching provider without sending apiKey preserves stored key
+    const switchEasyRes = await handleManageSlipPut(
+      new Request(`${ORIGIN}/api/manage/slip`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ provider: 'easyslip' }),
+      }),
+      env as any,
+    )
+    expect(switchEasyRes.status).toBe(200)
+    const switchEasyBody = (await switchEasyRes.json()) as any
+    expect(switchEasyBody.provider).toBe('easyslip')
+    expect(switchEasyBody.hasApiKey).toBe(true)
+
+    // Clearing key clears DB key and enables env fallback when provider is slip2sure
+    const clearKeyRes = await handleManageSlipPut(
+      new Request(`${ORIGIN}/api/manage/slip`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ provider: 'slip2sure', clearApiKey: true }),
+      }),
+      env as any,
+    )
+    expect(clearKeyRes.status).toBe(200)
+    const clearKeyBody = (await clearKeyRes.json()) as any
+    expect(clearKeyBody.hasApiKey).toBe(false)
+    expect(clearKeyBody.hasEnvFallback).toBe(true)
+
+    // Mocked upstream verification for all 5 providers
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const slipEnv = {
+      ...env,
+      BANK_ACCOUNT: '1234567890',
+      PROMPTPAY_ID: '0812345678',
+      TRUEWALLET_ID: '0812345678',
+    }
+    const cfg = getConfig(slipEnv as any)
+    const db = getDb(slipEnv as any)
+
+    const makeForm = (type: 'bank-image' | 'truemoney') => {
+      const f = new FormData()
+      f.set('type', type)
+      f.set('image', new File([pngBytes], 'slip.png', { type: 'image/png' }))
+      return f
+    }
+
+    const origFetch = globalThis.fetch
+    const calls: Array<{ url: string; headers: Headers; fields: string[] }> = []
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const headers = new Headers(init?.headers)
+      const fields: string[] = []
+      if (init?.body instanceof FormData) {
+        init.body.forEach((_v, k) => fields.push(k))
+      }
+      calls.push({ url, headers, fields })
+
+      if (url === 'https://api.slip2sure.com/api/v0/bank/v0/verifyByFile') {
+        return Response.json({
+          info: {
+            amount: 100,
+            transRef: 'REF-S2S-1',
+            receiver: { account: { value: 'xxx-x-xx789-0' } },
+            sender: { displayName: 'Alice S2S' },
+          },
+        })
+      }
+      if (url === 'https://api.easyslip.com/v2/verify/bank') {
+        return Response.json({
+          data: {
+            amountInSlip: 120,
+            isDuplicate: false,
+            rawSlip: {
+              transRef: 'REF-EASY-1',
+              receiver: { account: { bank: { account: 'xxx-x-xx789-0' } } },
+              sender: { account: { name: { th: 'Bob Easy' } } },
+            },
+          },
+        })
+      }
+      if (url === 'https://api.slipok.com/api/line/apikey/branch99') {
+        return Response.json({
+          success: true,
+          data: {
+            amount: 150,
+            transRef: 'REF-SLIPOK-1',
+            receiver: { proxy: { value: '081-xxx-5678' } },
+            sender: { displayName: 'Charlie SlipOK' },
+          },
+        })
+      }
+      if (url === 'https://api.thunder.in.th/v2/verify/truewallet') {
+        return Response.json({
+          data: {
+            amountInSlip: 200,
+            isDuplicate: false,
+            rawSlip: {
+              transactionId: 'REF-THUNDER-1',
+              receiver: { phone: '081-xxx-5678' },
+              sender: { account: { name: { en: 'Dana Thunder' } } },
+            },
+          },
+        })
+      }
+      if (url === 'https://verify.example.com/custom/bank') {
+        return Response.json({
+          amount: 250,
+          transRef: 'REF-CUSTOM-1',
+          senderName: 'Eve Custom',
+          receiverAccount: 'xxx-x-xx789-0',
+        })
+      }
+      throw new Error(`Unexpected URL in slip test: ${url}`)
+    }) as typeof fetch
+
+    try {
+      const r1 = await verifySlip(makeForm('bank-image'), cfg, db, 'en', {
+        provider: 'slip2sure',
+        apiKey: 'db-s2s-key',
+        branchId: '',
+        customBankUrl: '',
+        customTrueMoneyUrl: '',
+        customHeader: 'x-api-key',
+        customField: 'image',
+      })
+      expect(r1.ok).toBe(true)
+      if (r1.ok) {
+        expect(r1.amount).toBe(100)
+        expect(r1.transRef).toBe('REF-S2S-1')
+      }
+      expect(calls[0].headers.get('x-api-key')).toBe('db-s2s-key')
+
+      const r2 = await verifySlip(makeForm('bank-image'), cfg, db, 'en', {
+        provider: 'easyslip',
+        apiKey: 'easy-key',
+        branchId: '',
+        customBankUrl: '',
+        customTrueMoneyUrl: '',
+        customHeader: 'x-api-key',
+        customField: 'image',
+      })
+      expect(r2.ok).toBe(true)
+      if (r2.ok) {
+        expect(r2.senderName).toBe('Bob Easy')
+        expect(r2.transRef).toBe('REF-EASY-1')
+      }
+      expect(calls[1].headers.get('authorization')).toBe('Bearer easy-key')
+
+      const r3Tm = await verifySlip(makeForm('truemoney'), cfg, db, 'en', {
+        provider: 'slipok',
+        apiKey: 'slipok-key',
+        branchId: 'branch99',
+        customBankUrl: '',
+        customTrueMoneyUrl: '',
+        customHeader: 'x-api-key',
+        customField: 'image',
+      })
+      expect(r3Tm.ok).toBe(false)
+      if (!r3Tm.ok) expect(r3Tm.code).toBe('UNSUPPORTED_CHANNEL')
+      expect(calls).toHaveLength(2)
+
+      const r3 = await verifySlip(makeForm('bank-image'), cfg, db, 'en', {
+        provider: 'slipok',
+        apiKey: 'slipok-key',
+        branchId: 'branch99',
+        customBankUrl: '',
+        customTrueMoneyUrl: '',
+        customHeader: 'x-api-key',
+        customField: 'image',
+      })
+      expect(r3.ok).toBe(true)
+      if (r3.ok) expect(r3.transRef).toBe('REF-SLIPOK-1')
+      expect(calls[2].headers.get('x-authorization')).toBe('slipok-key')
+      expect(calls[2].fields).toContain('files')
+
+      const r4 = await verifySlip(makeForm('truemoney'), cfg, db, 'en', {
+        provider: 'thunder',
+        apiKey: 'thunder-key',
+        branchId: '',
+        customBankUrl: '',
+        customTrueMoneyUrl: '',
+        customHeader: 'x-api-key',
+        customField: 'image',
+      })
+      expect(r4.ok).toBe(true)
+      if (r4.ok) {
+        expect(r4.amount).toBe(200)
+        expect(r4.transRef).toBe('REF-THUNDER-1')
+      }
+      expect(calls[3].headers.get('authorization')).toBe('Bearer thunder-key')
+
+      const r5 = await verifySlip(makeForm('bank-image'), cfg, db, 'en', {
+        provider: 'custom',
+        apiKey: 'custom-tok',
+        branchId: '',
+        customBankUrl: 'https://verify.example.com/custom/bank',
+        customTrueMoneyUrl: '',
+        customHeader: 'Authorization',
+        customField: 'slip_file',
+      })
+      expect(r5.ok).toBe(true)
+      if (r5.ok) {
+        expect(r5.amount).toBe(250)
+        expect(r5.senderName).toBe('Eve Custom')
+      }
+      expect(calls[4].headers.get('authorization')).toBe('Bearer custom-tok')
+      expect(calls[4].fields).toContain('slip_file')
+    } finally {
+      globalThis.fetch = origFetch
+    }
   })
 })

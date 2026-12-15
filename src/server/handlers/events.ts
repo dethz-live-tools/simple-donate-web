@@ -26,11 +26,17 @@ import type {
   HeaderSettings,
   SubathonState,
   ThemeSettings,
+  TtsProvider,
   TtsSettings,
 } from '../db/queries'
 import { getRuntimeEnv } from '../core/env'
 import { json } from '../core/http'
 import { readJson } from '../../lib/json'
+import {
+  normalizeExternalTtsSpeed,
+  normalizeExternalTtsUrl,
+  normalizeExternalTtsVoice,
+} from '../services/tts'
 import { syncSubathonWithTikTokLive } from './tiktok'
 
 export type DonateEvent = {
@@ -56,6 +62,7 @@ export type OverlayStatus = {
   headerTitle?: string
   headerSubtitle?: string
   ttsEnabled: boolean
+  ttsProvider?: TtsProvider
   ttsVoice?: string
   ttsRate?: string
   ttsPitch?: string
@@ -181,11 +188,34 @@ export async function updateDonateEnabled(
   return val
 }
 
+function applyTtsEnvDefaults(
+  val: TtsSettings,
+  env?: Bindings,
+): TtsSettings {
+  const e = env ?? getRuntimeEnv()
+  return {
+    ...val,
+    externalUrl: val.externalUrl || normalizeExternalTtsUrl(e.TTS_EXTERNAL_URL),
+    externalToken:
+      val.externalToken || String(e.TTS_EXTERNAL_TOKEN || '').trim(),
+    externalVoice:
+      val.externalVoice ||
+      (e.TTS_EXTERNAL_VOICE
+        ? normalizeExternalTtsVoice(e.TTS_EXTERNAL_VOICE)
+        : 'm_young_clear'),
+    externalSpeed:
+      val.externalSpeed ||
+      (e.TTS_EXTERNAL_SPEED
+        ? normalizeExternalTtsSpeed(e.TTS_EXTERNAL_SPEED)
+        : 1.0),
+  }
+}
+
 export async function resolveTtsConfig(env?: Bindings): Promise<TtsSettings> {
   const cfg = getConfig(env)
-  const val = await getTtsConfig(
-    getDb(env),
-    runtimeTtsConfig?.enabled ?? cfg.ttsEnabled,
+  const val = applyTtsEnvDefaults(
+    await getTtsConfig(getDb(env), runtimeTtsConfig?.enabled ?? cfg.ttsEnabled),
+    env,
   )
   runtimeTtsConfig = val
   return val
@@ -198,9 +228,9 @@ export async function resolveTtsEnabled(env?: Bindings): Promise<boolean> {
 
 export async function updateTtsConfig(
   env: Bindings | undefined,
-  update: Partial<TtsSettings>,
+  update: Partial<TtsSettings> & { clearExternalToken?: boolean },
 ): Promise<TtsSettings> {
-  const val = await setTtsConfig(getDb(env), update)
+  const val = applyTtsEnvDefaults(await setTtsConfig(getDb(env), update), env)
   runtimeTtsConfig = val
   broadcastOverlayStatus()
   broadcastControl({
@@ -240,7 +270,7 @@ async function refreshOverlaySettings(env?: Bindings): Promise<void> {
     runtimeDonateEnabled = settings.donateEnabled
     runtimeThemeConfig = settings.theme
     runtimeHeaderConfig = settings.header
-    runtimeTtsConfig = settings.tts
+    runtimeTtsConfig = applyTtsEnvDefaults(settings.tts, env)
     runtimeFilterConfig = settings.filter
   } catch {}
 }
@@ -271,7 +301,11 @@ export function getOverlayStatus(): OverlayStatus {
     headerTitle: runtimeHeaderConfig?.headerTitle ?? '',
     headerSubtitle: runtimeHeaderConfig?.headerSubtitle ?? '',
     ttsEnabled: runtimeTtsConfig?.enabled ?? true,
-    ttsVoice: runtimeTtsConfig?.voice ?? 'th-TH-NiwatNeural',
+    ttsProvider: runtimeTtsConfig?.provider ?? 'edge',
+    ttsVoice:
+      runtimeTtsConfig?.provider === 'external'
+        ? runtimeTtsConfig.externalVoice || 'external'
+        : runtimeTtsConfig?.voice ?? 'th-TH-NiwatNeural',
     ttsRate: runtimeTtsConfig?.rate ?? '+0%',
     ttsPitch: runtimeTtsConfig?.pitch ?? '+0Hz',
     filterEnabled: runtimeFilterConfig?.enabled ?? true,

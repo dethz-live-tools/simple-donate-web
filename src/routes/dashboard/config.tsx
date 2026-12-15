@@ -7,6 +7,7 @@ import { readJson } from '../../lib/json'
 import { CATPPUCCIN_ACCENTS, CATPPUCCIN_FLAVORS } from '../../lib/theme'
 import type { CatppuccinAccent, CatppuccinFlavor } from '../../lib/theme'
 import type { OverlayStatus } from '../../server/handlers/events'
+import type { SlipProvider } from '../../server/services/slip2sure'
 import { getConfigPageData } from '../../server/loaders/pages'
 
 export const Route = createFileRoute('/dashboard/config')({
@@ -48,9 +49,26 @@ function ConfigPage() {
   )
 
   const [ttsEnabled, setTtsEnabled] = useState(data.ttsConfig.enabled)
+  const [ttsProvider, setTtsProvider] = useState<'edge' | 'external'>(
+    data.ttsConfig.provider,
+  )
   const [ttsVoice, setTtsVoice] = useState(data.ttsConfig.voice)
   const [ttsRate, setTtsRate] = useState(data.ttsConfig.rate)
   const [ttsPitch, setTtsPitch] = useState(data.ttsConfig.pitch)
+  const [ttsExternalUrl, setTtsExternalUrl] = useState(
+    data.ttsConfig.externalUrl,
+  )
+  const [ttsExternalToken, setTtsExternalToken] = useState('')
+  const [hasExternalToken, setHasExternalToken] = useState(
+    data.ttsConfig.hasExternalToken,
+  )
+  const [clearExternalToken, setClearExternalToken] = useState(false)
+  const [ttsExternalVoice, setTtsExternalVoice] = useState(
+    data.ttsConfig.externalVoice,
+  )
+  const [ttsExternalSpeed, setTtsExternalSpeed] = useState(
+    String(data.ttsConfig.externalSpeed),
+  )
   const [ttsMsg, setTtsMsg] = useState('')
   const [savingTts, setSavingTts] = useState(false)
   const [previewState, setPreviewState] = useState<
@@ -65,7 +83,48 @@ function ConfigPage() {
   const [filterMsg, setFilterMsg] = useState('')
   const [savingFilter, setSavingFilter] = useState(false)
 
+  const [slipProvider, setSlipProvider] = useState<SlipProvider>(
+    data.slipConfig.provider,
+  )
+  const [slipApiKey, setSlipApiKey] = useState('')
+  const [hasSlipApiKey, setHasSlipApiKey] = useState(
+    data.slipConfig.hasApiKey,
+  )
+  const [hasSlipEnvFallback, setHasSlipEnvFallback] = useState(
+    data.slipConfig.hasEnvFallback,
+  )
+  const [clearSlipApiKey, setClearSlipApiKey] = useState(false)
+  const [slipBranchId, setSlipBranchId] = useState(data.slipConfig.branchId)
+  const [slipCustomBankUrl, setSlipCustomBankUrl] = useState(
+    data.slipConfig.customBankUrl,
+  )
+  const [slipCustomTrueMoneyUrl, setSlipCustomTrueMoneyUrl] = useState(
+    data.slipConfig.customTrueMoneyUrl,
+  )
+  const [slipCustomHeader, setSlipCustomHeader] = useState(
+    data.slipConfig.customHeader,
+  )
+  const [slipCustomField, setSlipCustomField] = useState(
+    data.slipConfig.customField,
+  )
+  const [slipMsg, setSlipMsg] = useState('')
+  const [savingSlip, setSavingSlip] = useState(false)
+
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const previewBlobUrlRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause()
+        audioRef.current = null
+      }
+      if (previewBlobUrlRef.current) {
+        URL.revokeObjectURL(previewBlobUrlRef.current)
+        previewBlobUrlRef.current = null
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const es = new EventSource('/api/events?client=config')
@@ -168,13 +227,24 @@ function ConfigPage() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          provider: ttsProvider,
           voice: ttsVoice,
           rate: ttsRate,
           pitch: ttsPitch,
+          externalUrl: ttsExternalUrl,
+          externalVoice: ttsExternalVoice,
+          externalSpeed: Number(ttsExternalSpeed) || 1,
+          ...(ttsExternalToken.trim()
+            ? { externalToken: ttsExternalToken.trim() }
+            : {}),
+          ...(clearExternalToken ? { clearExternalToken: true } : {}),
         }),
       })
       const d = await readJson(res)
       if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`)
+      setHasExternalToken(Boolean(d.hasExternalToken))
+      setTtsExternalToken('')
+      setClearExternalToken(false)
       setTtsMsg(T('dash_saved'))
       setTimeout(() => setTtsMsg(''), 3000)
     } catch (err: any) {
@@ -189,13 +259,51 @@ function ConfigPage() {
       audioRef.current.pause()
       audioRef.current = null
     }
+    if (previewBlobUrlRef.current) {
+      URL.revokeObjectURL(previewBlobUrlRef.current)
+      previewBlobUrlRef.current = null
+    }
     setPreviewState('loading')
     try {
-      const url = `/api/tts?text=${encodeURIComponent(T('tts_sample'))}&voice=${encodeURIComponent(ttsVoice)}&rate=${encodeURIComponent(ttsRate)}&pitch=${encodeURIComponent(ttsPitch)}`
-      const audio = new Audio(url)
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: T('tts_sample'),
+          provider: ttsProvider,
+          voice: ttsVoice,
+          rate: ttsRate,
+          pitch: ttsPitch,
+          externalUrl: ttsExternalUrl,
+          ...(ttsExternalToken.trim()
+            ? { externalToken: ttsExternalToken.trim() }
+            : {}),
+          externalVoice: ttsExternalVoice,
+          externalSpeed: Number(ttsExternalSpeed) || 1,
+        }),
+      })
+      if (!res.ok) {
+        const errText = (await res.text().catch(() => '')).trim()
+        setTtsMsg(errText || T('dash_preview_failed'))
+        setPreviewState('idle')
+        return
+      }
+      const blobUrl = URL.createObjectURL(await res.blob())
+      previewBlobUrlRef.current = blobUrl
+      const audio = new Audio(blobUrl)
       audioRef.current = audio
-      audio.onended = () => setPreviewState('idle')
+      const cleanupBlob = () => {
+        if (previewBlobUrlRef.current === blobUrl) {
+          URL.revokeObjectURL(blobUrl)
+          previewBlobUrlRef.current = null
+        }
+      }
+      audio.onended = () => {
+        cleanupBlob()
+        setPreviewState('idle')
+      }
       audio.onerror = () => {
+        cleanupBlob()
         setTtsMsg(T('dash_preview_failed'))
         setPreviewState('idle')
       }
@@ -249,6 +357,40 @@ function ConfigPage() {
       setFilterMsg(`Error: ${err.message}`)
     } finally {
       setSavingFilter(false)
+    }
+  }
+
+  const handleSaveSlip = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSavingSlip(true)
+    setSlipMsg(T('dash_saving'))
+    try {
+      const res = await fetch('/api/manage/slip', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: slipProvider,
+          ...(slipApiKey.trim() ? { apiKey: slipApiKey.trim() } : {}),
+          ...(clearSlipApiKey ? { clearApiKey: true } : {}),
+          branchId: slipBranchId,
+          customBankUrl: slipCustomBankUrl,
+          customTrueMoneyUrl: slipCustomTrueMoneyUrl,
+          customHeader: slipCustomHeader,
+          customField: slipCustomField,
+        }),
+      })
+      const d = await readJson(res)
+      if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`)
+      setHasSlipApiKey(Boolean(d.hasApiKey))
+      setHasSlipEnvFallback(Boolean(d.hasEnvFallback))
+      setSlipApiKey('')
+      setClearSlipApiKey(false)
+      setSlipMsg(T('dash_saved'))
+      setTimeout(() => setSlipMsg(''), 3000)
+    } catch (err: any) {
+      setSlipMsg(`Error: ${err.message}`)
+    } finally {
+      setSavingSlip(false)
     }
   }
 
@@ -402,6 +544,193 @@ function ConfigPage() {
         </section>
 
         <section className="rounded-md border border-ctp-overlay0/40 bg-neutral p-6">
+          <h2 className="text-lg font-semibold text-primary">
+            {T('cfg_slip_title')}
+          </h2>
+          <p className="mb-4 text-xs text-ctp-subtext0">
+            {T('cfg_slip_subtitle')}
+          </p>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/40 bg-ctp-surface0/60 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-sm bg-primary px-2 py-0.5 font-mono text-[11px] font-bold text-ctp-crust">
+                {T('cfg_slip_recommended_badge')}
+              </span>
+              <span className="text-text">{T('cfg_slip_recommend_desc')}</span>
+            </div>
+            <a
+              href="https://slip2sure.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono font-semibold text-primary underline hover:opacity-80"
+            >
+              https://slip2sure.com ↗
+            </a>
+          </div>
+          <form onSubmit={handleSaveSlip} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                  {T('cfg_slip_provider_label')}
+                </label>
+                <select
+                  value={slipProvider}
+                  onChange={(e) =>
+                    setSlipProvider(e.target.value as SlipProvider)
+                  }
+                  className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                >
+                  <option value="slip2sure">
+                    {T('cfg_slip_provider_slip2sure')}
+                  </option>
+                  <option value="easyslip">
+                    {T('cfg_slip_provider_easyslip')}
+                  </option>
+                  <option value="slipok">
+                    {T('cfg_slip_provider_slipok')}
+                  </option>
+                  <option value="thunder">
+                    {T('cfg_slip_provider_thunder')}
+                  </option>
+                  <option value="custom">
+                    {T('cfg_slip_provider_custom')}
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                  {slipProvider === 'custom'
+                    ? T('cfg_slip_api_key_optional_label')
+                    : T('cfg_slip_api_key_label')}
+                </label>
+                <input
+                  type="password"
+                  value={slipApiKey}
+                  onChange={(e) => {
+                    setSlipApiKey(e.target.value)
+                    if (e.target.value) setClearSlipApiKey(false)
+                  }}
+                  placeholder={
+                    hasSlipApiKey && !clearSlipApiKey
+                      ? T('cfg_slip_key_saved')
+                      : hasSlipEnvFallback && slipProvider === 'slip2sure'
+                        ? T('cfg_slip_key_env_fallback')
+                        : T('cfg_slip_key_placeholder')
+                  }
+                  className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                />
+                {hasSlipApiKey && (
+                  <label className="mt-1 inline-flex cursor-pointer items-center gap-1.5 text-xs text-ctp-subtext0">
+                    <input
+                      type="checkbox"
+                      checked={clearSlipApiKey}
+                      onChange={(e) => setClearSlipApiKey(e.target.checked)}
+                    />
+                    <span>{T('cfg_slip_key_clear')}</span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {slipProvider === 'slipok' && (
+              <div className="space-y-2">
+                <div className="sm:max-w-xs">
+                  <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                    {T('cfg_slip_branch_label')}
+                  </label>
+                  <input
+                    type="text"
+                    value={slipBranchId}
+                    onChange={(e) => setSlipBranchId(e.target.value)}
+                    placeholder="12345"
+                    className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                  />
+                </div>
+                <p className="font-mono text-xs text-ctp-subtext0">
+                  {T('cfg_slip_slipok_hint')}
+                </p>
+              </div>
+            )}
+
+            {slipProvider === 'custom' && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                      {T('cfg_slip_custom_bank_url_label')}
+                    </label>
+                    <input
+                      type="url"
+                      value={slipCustomBankUrl}
+                      onChange={(e) => setSlipCustomBankUrl(e.target.value)}
+                      placeholder="https://api.example.com/verify/bank"
+                      className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                      {T('cfg_slip_custom_tm_url_label')}
+                    </label>
+                    <input
+                      type="url"
+                      value={slipCustomTrueMoneyUrl}
+                      onChange={(e) =>
+                        setSlipCustomTrueMoneyUrl(e.target.value)
+                      }
+                      placeholder="https://api.example.com/verify/truemoney"
+                      className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                      {T('cfg_slip_custom_header_label')}
+                    </label>
+                    <input
+                      type="text"
+                      value={slipCustomHeader}
+                      onChange={(e) => setSlipCustomHeader(e.target.value)}
+                      placeholder="x-api-key"
+                      className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                      {T('cfg_slip_custom_field_label')}
+                    </label>
+                    <input
+                      type="text"
+                      value={slipCustomField}
+                      onChange={(e) => setSlipCustomField(e.target.value)}
+                      placeholder="image"
+                      className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                    />
+                  </div>
+                </div>
+                <p className="font-mono text-xs text-ctp-subtext0">
+                  {T('cfg_slip_custom_hint')}
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={savingSlip}
+                className="rounded-md border border-primary bg-primary px-4 py-2 text-xs font-semibold text-ctp-crust hover:bg-neutral hover:text-primary cursor-pointer"
+              >
+                {T('dash_save_settings')}
+              </button>
+              {slipMsg && (
+                <span className="font-mono text-xs text-success">
+                  {slipMsg}
+                </span>
+              )}
+            </div>
+          </form>
+        </section>
+
+        <section className="rounded-md border border-ctp-overlay0/40 bg-neutral p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold text-primary">
@@ -423,71 +752,174 @@ function ConfigPage() {
           </div>
 
           <form onSubmit={handleSaveTts} className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
-                  {T('dash_voice_label')}
-                </label>
-                <select
-                  value={ttsVoice}
-                  onChange={(e) => setTtsVoice(e.target.value)}
-                  className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
-                >
-                  <option value="th-TH-NiwatNeural">Thai - Niwat (Male)</option>
-                  <option value="th-TH-PremwadeeNeural">
-                    Thai - Premwadee (Female)
-                  </option>
-                  <option value="en-US-AriaNeural">
-                    English (US) - Aria (Female)
-                  </option>
-                  <option value="en-US-GuyNeural">
-                    English (US) - Guy (Male)
-                  </option>
-                  <option value="en-US-JennyNeural">
-                    English (US) - Jenny (Female)
-                  </option>
-                  <option value="ja-JP-NanamiNeural">
-                    Japanese - Nanami (Female)
-                  </option>
-                  <option value="ja-JP-KeitaNeural">
-                    Japanese - Keita (Male)
-                  </option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
-                  {T('dash_speed_label')}
-                </label>
-                <select
-                  value={ttsRate}
-                  onChange={(e) => setTtsRate(e.target.value)}
-                  className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
-                >
-                  <option value="-20%">{T('dash_rate_m20')}</option>
-                  <option value="-10%">{T('dash_rate_m10')}</option>
-                  <option value="+0%">{T('dash_rate_0')}</option>
-                  <option value="+10%">{T('dash_rate_p10')}</option>
-                  <option value="+20%">{T('dash_rate_p20')}</option>
-                  <option value="+30%">{T('dash_rate_p30')}</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
-                  {T('dash_pitch_label')}
-                </label>
-                <select
-                  value={ttsPitch}
-                  onChange={(e) => setTtsPitch(e.target.value)}
-                  className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
-                >
-                  <option value="-10Hz">{T('dash_pitch_m10')}</option>
-                  <option value="-5Hz">{T('dash_pitch_m5')}</option>
-                  <option value="+0Hz">{T('dash_pitch_0')}</option>
-                  <option value="+5Hz">{T('dash_pitch_p5')}</option>
-                  <option value="+10Hz">{T('dash_pitch_p10')}</option>
-                </select>
-              </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                {T('dash_tts_provider_label')}
+              </label>
+              <select
+                value={ttsProvider}
+                onChange={(e) =>
+                  setTtsProvider(
+                    e.target.value === 'external' ? 'external' : 'edge',
+                  )
+                }
+                className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text sm:max-w-xs"
+              >
+                <option value="edge">{T('dash_tts_provider_edge')}</option>
+                <option value="external">
+                  {T('dash_tts_provider_external')}
+                </option>
+              </select>
             </div>
+
+            {ttsProvider === 'edge' ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                    {T('dash_voice_label')}
+                  </label>
+                  <select
+                    value={ttsVoice}
+                    onChange={(e) => setTtsVoice(e.target.value)}
+                    className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                  >
+                    <option value="th-TH-NiwatNeural">
+                      Thai - Niwat (Male)
+                    </option>
+                    <option value="th-TH-PremwadeeNeural">
+                      Thai - Premwadee (Female)
+                    </option>
+                    <option value="en-US-AriaNeural">
+                      English (US) - Aria (Female)
+                    </option>
+                    <option value="en-US-GuyNeural">
+                      English (US) - Guy (Male)
+                    </option>
+                    <option value="en-US-JennyNeural">
+                      English (US) - Jenny (Female)
+                    </option>
+                    <option value="ja-JP-NanamiNeural">
+                      Japanese - Nanami (Female)
+                    </option>
+                    <option value="ja-JP-KeitaNeural">
+                      Japanese - Keita (Male)
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                    {T('dash_speed_label')}
+                  </label>
+                  <select
+                    value={ttsRate}
+                    onChange={(e) => setTtsRate(e.target.value)}
+                    className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                  >
+                    <option value="-20%">{T('dash_rate_m20')}</option>
+                    <option value="-10%">{T('dash_rate_m10')}</option>
+                    <option value="+0%">{T('dash_rate_0')}</option>
+                    <option value="+10%">{T('dash_rate_p10')}</option>
+                    <option value="+20%">{T('dash_rate_p20')}</option>
+                    <option value="+30%">{T('dash_rate_p30')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                    {T('dash_pitch_label')}
+                  </label>
+                  <select
+                    value={ttsPitch}
+                    onChange={(e) => setTtsPitch(e.target.value)}
+                    className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                  >
+                    <option value="-10Hz">{T('dash_pitch_m10')}</option>
+                    <option value="-5Hz">{T('dash_pitch_m5')}</option>
+                    <option value="+0Hz">{T('dash_pitch_0')}</option>
+                    <option value="+5Hz">{T('dash_pitch_p5')}</option>
+                    <option value="+10Hz">{T('dash_pitch_p10')}</option>
+                  </select>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                      {T('dash_tts_ext_url_label')}
+                    </label>
+                    <input
+                      type="url"
+                      value={ttsExternalUrl}
+                      onChange={(e) => setTtsExternalUrl(e.target.value)}
+                      placeholder="http://localhost:8000/api/tts"
+                      className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                      {T('dash_tts_ext_token_label')}
+                    </label>
+                    <input
+                      type="password"
+                      value={ttsExternalToken}
+                      onChange={(e) => {
+                        setTtsExternalToken(e.target.value)
+                        if (e.target.value) setClearExternalToken(false)
+                      }}
+                      placeholder={
+                        hasExternalToken && !clearExternalToken
+                          ? T('dash_tts_ext_token_saved')
+                          : 'Bearer token'
+                      }
+                      className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                    />
+                    {hasExternalToken && (
+                      <label className="mt-1 inline-flex cursor-pointer items-center gap-1.5 text-xs text-ctp-subtext0">
+                        <input
+                          type="checkbox"
+                          checked={clearExternalToken}
+                          onChange={(e) =>
+                            setClearExternalToken(e.target.checked)
+                          }
+                        />
+                        <span>{T('dash_tts_ext_token_clear')}</span>
+                      </label>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                      {T('dash_tts_ext_voice_label')}
+                    </label>
+                    <input
+                      type="text"
+                      value={ttsExternalVoice}
+                      onChange={(e) => setTtsExternalVoice(e.target.value)}
+                      placeholder="m_young_clear"
+                      className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ctp-lavender">
+                      {T('dash_tts_ext_speed_label')}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0.25"
+                      max="4"
+                      value={ttsExternalSpeed}
+                      onChange={(e) => setTtsExternalSpeed(e.target.value)}
+                      className="w-full rounded-md border border-ctp-surface2 bg-ctp-surface0 px-3 py-2 font-mono text-sm text-text"
+                    />
+                  </div>
+                </div>
+                <p className="font-mono text-xs text-ctp-subtext0">
+                  {T('dash_tts_ext_hint')}
+                </p>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"

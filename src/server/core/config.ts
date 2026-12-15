@@ -31,6 +31,11 @@ export type Bindings = {
   VITE_SLIP2SURE_API_KEY?: string
   TTS_ENABLED?: string
   VITE_TTS_ENABLED?: string
+  TTS_PROVIDER?: string
+  TTS_EXTERNAL_URL?: string
+  TTS_EXTERNAL_TOKEN?: string
+  TTS_EXTERNAL_VOICE?: string
+  TTS_EXTERNAL_SPEED?: string
   BANK_NAME?: string
   VITE_BANK_NAME?: string
   BANK_ACCOUNT?: string

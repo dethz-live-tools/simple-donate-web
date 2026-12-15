@@ -50,6 +50,7 @@ import { Route as ApiManageLoginRouteImport } from './routes/api/manage/login'
 import { Route as ApiManageLogoutRouteImport } from './routes/api/manage/logout'
 import { Route as ApiManageMeRouteImport } from './routes/api/manage/me'
 import { Route as ApiManageSetupRouteImport } from './routes/api/manage/setup'
+import { Route as ApiManageSlipRouteImport } from './routes/api/manage/slip'
 import { Route as ApiManageSubathonRouteImport } from './routes/api/manage/subathon'
 import { Route as ApiManageThemeRouteImport } from './routes/api/manage/theme'
 import { Route as ApiManageTtsRouteImport } from './routes/api/manage/tts'
@@ -285,6 +286,11 @@ const ApiManageSetupRoute = ApiManageSetupRouteImport.update({
   path: '/api/manage/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiManageSlipRoute = ApiManageSlipRouteImport.update({
+  id: '/api/manage/slip',
+  path: '/api/manage/slip',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiManageSubathonRoute = ApiManageSubathonRouteImport.update({
   id: '/api/manage/subathon',
   path: '/api/manage/subathon',
@@ -473,6 +479,7 @@ export interface FileRoutesByFullPath {
   '/api/manage/logout': typeof ApiManageLogoutRoute
   '/api/manage/me': typeof ApiManageMeRoute
   '/api/manage/setup': typeof ApiManageSetupRoute
+  '/api/manage/slip': typeof ApiManageSlipRoute
   '/api/manage/subathon': typeof ApiManageSubathonRoute
   '/api/manage/theme': typeof ApiManageThemeRoute
   '/api/manage/tts': typeof ApiManageTtsRoute
@@ -545,6 +552,7 @@ export interface FileRoutesByTo {
   '/api/manage/logout': typeof ApiManageLogoutRoute
   '/api/manage/me': typeof ApiManageMeRoute
   '/api/manage/setup': typeof ApiManageSetupRoute
+  '/api/manage/slip': typeof ApiManageSlipRoute
   '/api/manage/subathon': typeof ApiManageSubathonRoute
   '/api/manage/theme': typeof ApiManageThemeRoute
   '/api/manage/tts': typeof ApiManageTtsRoute
@@ -618,6 +626,7 @@ export interface FileRoutesById {
   '/api/manage/logout': typeof ApiManageLogoutRoute
   '/api/manage/me': typeof ApiManageMeRoute
   '/api/manage/setup': typeof ApiManageSetupRoute
+  '/api/manage/slip': typeof ApiManageSlipRoute
   '/api/manage/subathon': typeof ApiManageSubathonRoute
   '/api/manage/theme': typeof ApiManageThemeRoute
   '/api/manage/tts': typeof ApiManageTtsRoute
@@ -692,6 +701,7 @@ export interface FileRouteTypes {
     | '/api/manage/logout'
     | '/api/manage/me'
     | '/api/manage/setup'
+    | '/api/manage/slip'
     | '/api/manage/subathon'
     | '/api/manage/theme'
     | '/api/manage/tts'
@@ -764,6 +774,7 @@ export interface FileRouteTypes {
     | '/api/manage/logout'
     | '/api/manage/me'
     | '/api/manage/setup'
+    | '/api/manage/slip'
     | '/api/manage/subathon'
     | '/api/manage/theme'
     | '/api/manage/tts'
@@ -836,6 +847,7 @@ export interface FileRouteTypes {
     | '/api/manage/logout'
     | '/api/manage/me'
     | '/api/manage/setup'
+    | '/api/manage/slip'
     | '/api/manage/subathon'
     | '/api/manage/theme'
     | '/api/manage/tts'
@@ -909,6 +921,7 @@ export interface RootRouteChildren {
   ApiManageLogoutRoute: typeof ApiManageLogoutRoute
   ApiManageMeRoute: typeof ApiManageMeRoute
   ApiManageSetupRoute: typeof ApiManageSetupRoute
+  ApiManageSlipRoute: typeof ApiManageSlipRoute
   ApiManageSubathonRoute: typeof ApiManageSubathonRoute
   ApiManageThemeRoute: typeof ApiManageThemeRoute
   ApiManageTtsRoute: typeof ApiManageTtsRoute
@@ -1231,6 +1244,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiManageSetupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/manage/slip': {
+      id: '/api/manage/slip'
+      path: '/api/manage/slip'
+      fullPath: '/api/manage/slip'
+      preLoaderRoute: typeof ApiManageSlipRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/manage/subathon': {
       id: '/api/manage/subathon'
       path: '/api/manage/subathon'
@@ -1477,6 +1497,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiManageLogoutRoute: ApiManageLogoutRoute,
   ApiManageMeRoute: ApiManageMeRoute,
   ApiManageSetupRoute: ApiManageSetupRoute,
+  ApiManageSlipRoute: ApiManageSlipRoute,
   ApiManageSubathonRoute: ApiManageSubathonRoute,
   ApiManageThemeRoute: ApiManageThemeRoute,
   ApiManageTtsRoute: ApiManageTtsRoute,

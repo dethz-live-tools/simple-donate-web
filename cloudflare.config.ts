@@ -9,6 +9,10 @@ const PUBLIC_VAR_KEYS = [
   'TRUEWALLET_ID',
   'TURNSTILE_SITE_KEY',
   'TTS_ENABLED',
+  'TTS_PROVIDER',
+  'TTS_EXTERNAL_URL',
+  'TTS_EXTERNAL_VOICE',
+  'TTS_EXTERNAL_SPEED',
   'DISCORD_CLIENT_ID',
   'DISCORD_ALLOWED_USER_IDS',
   'DISCORD_REDIRECT_URI',
@@ -53,7 +57,6 @@ export default defineConfig({
       }),
       DISCORD_CLIENT_SECRET: bindings.secret(),
       SESSION_SECRET: bindings.secret(),
-      SLIP2SURE_API_KEY: bindings.secret(),
       TURNSTILE_SECRET_KEY: bindings.secret(),
     },
     // Optional custom domain:
