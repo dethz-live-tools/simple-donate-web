@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { beforeAll, describe, expect, test } from 'bun:test'
+import cloudflareConfig from '../cloudflare.config'
 import type { D1Like } from '../src/db/client'
 
 // Verify CF Workers rule 10021: zero crypto.getRandomValues() calls during module evaluation.
@@ -586,5 +587,36 @@ describe('security regression suite', () => {
     expect(badFormRes.status).toBe(400)
     const badFormBody = (await badFormRes.json()) as any
     expect(badFormBody.error).toBe('INVALID_FORM_DATA')
+  })
+
+  test('declares required secrets in cloudflare.config.ts and requires DISCORD_CLIENT_SECRET on login', async () => {
+    const workerEnv = cloudflareConfig.worker?.env as
+      | Record<string, unknown>
+      | undefined
+    expect(workerEnv?.DISCORD_CLIENT_SECRET).toEqual({ type: 'secret' })
+    expect(workerEnv?.SESSION_SECRET).toEqual({ type: 'secret' })
+    expect(workerEnv?.SLIP2SURE_API_KEY).toEqual({ type: 'secret' })
+    expect(workerEnv?.TURNSTILE_SECRET_KEY).toEqual({ type: 'secret' })
+
+    const missingSecretRes = await handleDiscordLogin(
+      new Request(`${ORIGIN}/auth/discord`),
+      { DISCORD_CLIENT_ID: '123456789012345678' } as any,
+    )
+    expect(missingSecretRes.status).toBe(302)
+    expect(missingSecretRes.headers.get('location')).toBe(
+      '/login?error=not_configured',
+    )
+
+    const configuredRes = await handleDiscordLogin(
+      new Request(`${ORIGIN}/auth/discord`),
+      {
+        DISCORD_CLIENT_ID: '123456789012345678',
+        DISCORD_CLIENT_SECRET: 'discord-client-secret',
+      } as any,
+    )
+    expect(configuredRes.status).toBe(302)
+    expect(configuredRes.headers.get('location')).toStartWith(
+      'https://discord.com/api/oauth2/authorize?',
+    )
   })
 })

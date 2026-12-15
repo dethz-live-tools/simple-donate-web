@@ -19,10 +19,14 @@ export default defineConfig({
       enabled: true,
     },
     env: {
+      ...textVars,
       DB: bindings.d1({
         name: 'donate-tanstack-db',
       }),
-      ...textVars,
+      DISCORD_CLIENT_SECRET: bindings.secret(),
+      SESSION_SECRET: bindings.secret(),
+      SLIP2SURE_API_KEY: bindings.secret(),
+      TURNSTILE_SECRET_KEY: bindings.secret(),
     },
     // Optional custom domain:
     // domains: ['donate.example.com'],

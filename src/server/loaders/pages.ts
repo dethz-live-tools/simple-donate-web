@@ -114,9 +114,11 @@ export const getLoginPageData = createServerFn({ method: 'GET' }).handler(
       const request = getRequest()
       const env = getRuntimeEnv()
       const lang = getRequestLocale(request, env)
-      const configured = Boolean(
-        env.DISCORD_CLIENT_ID || env.VITE_DISCORD_CLIENT_ID,
-      )
+      const clientId = String(
+        env.DISCORD_CLIENT_ID || env.VITE_DISCORD_CLIENT_ID || '',
+      ).trim()
+      const clientSecret = String(env.DISCORD_CLIENT_SECRET || '').trim()
+      const configured = Boolean(clientId && clientSecret)
       return { configured, lang }
     })
   },

@@ -535,9 +535,11 @@ export async function handleDiscordLogin(
   env?: Bindings,
 ): Promise<Response> {
   const runtimeEnv = env ?? getRuntimeEnv()
-  const clientId =
-    runtimeEnv.DISCORD_CLIENT_ID || runtimeEnv.VITE_DISCORD_CLIENT_ID
-  if (!clientId) {
+  const clientId = String(
+    runtimeEnv.DISCORD_CLIENT_ID || runtimeEnv.VITE_DISCORD_CLIENT_ID || '',
+  ).trim()
+  const clientSecret = String(runtimeEnv.DISCORD_CLIENT_SECRET || '').trim()
+  if (!clientId || !clientSecret) {
     return redirectResponse('/login?error=not_configured')
   }
   const state = toHex(crypto.getRandomValues(new Uint8Array(16)))
@@ -585,9 +587,10 @@ export async function handleDiscordCallback(
     return redirectResponse('/login?error=no_code', 302, [clearStateCookie])
   }
 
-  const clientId =
-    runtimeEnv.DISCORD_CLIENT_ID || runtimeEnv.VITE_DISCORD_CLIENT_ID || ''
-  const clientSecret = runtimeEnv.DISCORD_CLIENT_SECRET || ''
+  const clientId = String(
+    runtimeEnv.DISCORD_CLIENT_ID || runtimeEnv.VITE_DISCORD_CLIENT_ID || '',
+  ).trim()
+  const clientSecret = String(runtimeEnv.DISCORD_CLIENT_SECRET || '').trim()
   if (!clientId || !clientSecret) {
     return redirectResponse('/login?error=not_configured', 302, [
       clearStateCookie,
